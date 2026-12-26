@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#FFFFFF">
 <link rel="icon" type="image/png" href="assets/logo.png">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-<link rel="stylesheet" href="style.css?v=20261227a">
+<link rel="stylesheet" href="style.css?v=20261227b">
 <title>작심4일 수학공부방 · 선생님</title>
 </head>
 <body>
@@ -191,7 +191,7 @@
   </section>
 </div>
 
-<script src="common.js?v=20261227a"></script>
+<script src="common.js?v=20261227b"></script>
 <script>
 (function () {
   const $ = id => document.getElementById(id);
@@ -311,7 +311,31 @@
         '<input type="time" step="300" ' + attr + '="' + d + '" value="' + esc(v) + '" aria-label="' + d + '요일 수업 시작 시각">' +
         '<button type="button" class="mini" ' + clearAttr + '="' + d + '">지우기</button></div>';
     }).join('') +
-      (first ? '<button type="button" class="btn sm line" ' + copyAttr + '="' + first + '">' + first + ' ' + esc(SR.hhmm(times[first])) + '을 모든 요일에 채우기</button>' : '');
+      '<button type="button" class="btn sm line" ' + copyAttr + '="' + esc(first || '') + '"' + (first ? '' : ' disabled') + '>' +
+      (first ? first + ' ' + esc(SR.hhmm(times[first])) + '을 모든 요일에 채우기' : '시간을 넣으면 모든 요일에 한 번에 채울 수 있어요') + '</button>';
+  }
+  /* 입력 중에는 줄을 다시 그리지 않고(포커스 유지) 미리보기와 '모든 요일에 채우기' 버튼 글자만 맞춘다 */
+  function syncCopyBtn(container, days, times, mode) {
+    const attr = mode === 'edit' ? 'data-copy-edit-daytime' : 'data-copy-new-daytime';
+    const b = (container || document).querySelector('[' + attr + ']');
+    if (!b) return;
+    const first = days.find(d => SR.hhmm(times && times[d]));
+    b.dataset[mode === 'edit' ? 'copyEditDaytime' : 'copyNewDaytime'] = first || '';
+    b.disabled = !first;
+    b.textContent = first ? first + ' ' + SR.hhmm(times[first]) + '을 모든 요일에 채우기' : '시간을 넣으면 모든 요일에 한 번에 채울 수 있어요';
+  }
+  function editPreviewText(ec) {
+    return ec.days.length ? '수업 시간 표시(자동): ' + SR.buildSchedule(ec.days, ec.dayTimes) : '';
+  }
+  function syncEditDayTimeUi() {
+    const ec = TS.editClass; if (!ec) return;
+    const pv = document.querySelector('[data-edit-preview]');
+    if (pv) pv.textContent = editPreviewText(ec);
+    syncCopyBtn(document.querySelector('[data-edit-daytimes]'), ec.days, ec.dayTimes, 'edit');
+  }
+  function syncNewDayTimeUi() {
+    updateNewPreview();
+    syncCopyBtn($('new-class-daytimes'), TS.newDays, TS.newDayTimes, 'new');
   }
   function renderNewDayTimes() {
     $('new-class-daytimes').innerHTML = dayTimeRowsHtml(TS.newDays, TS.newDayTimes, 'new');
@@ -334,8 +358,7 @@
     const ec = TS.editClass; if (!ec) return;
     const box = document.querySelector('[data-edit-daytimes]');
     if (box) box.innerHTML = dayTimeRowsHtml(ec.days, ec.dayTimes, 'edit');
-    const pv = document.querySelector('[data-edit-preview]');
-    if (pv) pv.textContent = ec.days.length ? '수업 시간 표시(자동): ' + SR.buildSchedule(ec.days, ec.dayTimes) : '';
+    syncEditDayTimeUi();
   }
   function toggleDay(d) {
     const i = TS.newDays.indexOf(d);
@@ -1027,15 +1050,14 @@
     if (edt && TS.editClass) {
       const d = edt.dataset.editDaytime;
       if (SR.hhmm(edt.value)) TS.editClass.dayTimes[d] = edt.value; else delete TS.editClass.dayTimes[d];
-      const pv = document.querySelector('[data-edit-preview]');
-      if (pv) pv.textContent = TS.editClass.days.length ? '수업 시간 표시(자동): ' + SR.buildSchedule(TS.editClass.days, TS.editClass.dayTimes) : '';
+      syncEditDayTimeUi();
       return;
     }
     const ndt = e.target.closest('[data-new-daytime]');
     if (ndt) {
       const d = ndt.dataset.newDaytime;
       if (SR.hhmm(ndt.value)) TS.newDayTimes[d] = ndt.value; else delete TS.newDayTimes[d];
-      updateNewPreview();
+      syncNewDayTimeUi();
       return;
     }
     const sn = e.target.closest('[data-edit-stu-name]'); if (sn && TS.editStu) { TS.editStu.name = sn.value; return; }
@@ -1053,14 +1075,14 @@
     if (edt && TS.editClass) {
       const d = edt.dataset.editDaytime;
       if (SR.hhmm(edt.value)) TS.editClass.dayTimes[d] = edt.value; else delete TS.editClass.dayTimes[d];
-      renderEditDayTimes();
+      syncEditDayTimeUi();
       return;
     }
     const ndt = e.target.closest('[data-new-daytime]');
     if (ndt) {
       const d = ndt.dataset.newDaytime;
       if (SR.hhmm(ndt.value)) TS.newDayTimes[d] = ndt.value; else delete TS.newDayTimes[d];
-      renderNewDayTimes();
+      syncNewDayTimeUi();
       return;
     }
     const sc = e.target.closest('[data-edit-stu-class]'); if (sc && TS.editStu) TS.editStu.classId = sc.value;
