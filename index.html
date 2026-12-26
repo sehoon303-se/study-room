@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#FFFFFF">
 <link rel="icon" type="image/png" href="assets/logo.png">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-<link rel="stylesheet" href="style.css?v=20261226h">
+<link rel="stylesheet" href="style.css?v=20261227a">
 <title>작심4일 수학공부방 · 플랫폼</title>
 </head>
 <body>
@@ -60,7 +60,7 @@
   </main>
 </div>
 
-<script src="common.js?v=20261226h"></script>
+<script src="common.js?v=20261227a"></script>
 <script>
 (function () {
   const $ = id => document.getElementById(id);
@@ -86,9 +86,9 @@
     const noticesOf = cid => d.messages.filter(m => m.kind === 'notice' && (m.class_id === '' || m.class_id === cid));
     const reviewsOf = cid => d.reviews.filter(r => r.class_id === cid);
 
-    const daysOf = c => Array.isArray(c.days) ? c.days.filter(Boolean) : String(c.days || '').split(',').map(s => s.trim()).filter(Boolean);
-    /* 수업 요일(days)을 골라 둔 반은 days 배열로 오늘 수업을 고르고, 없으면 일정 문구(schedule)로 대신 판단 */
-    const todayClasses = classes.filter(c => { const dl = daysOf(c); return dl.length ? dl.indexOf(t.short) >= 0 : String(c.schedule || '').includes(t.short); });
+    const daysOf = c => SR.daysOf(c);
+    /* 수업 요일(days)로 오늘 수업을 고르고(없으면 schedule 문구로 대신 판단), 오늘 시작 시각은 day_times[오늘요일] 우선 · 없으면 time */
+    const todayClasses = classes.filter(c => SR.hasClassOn(c, t.short));
 
     $('k-today').textContent = todayClasses.length + '반';
     $('k-students').textContent = new Set(d.students.map(s => s.name)).size + '명';
@@ -102,9 +102,10 @@
         const hws = hwOf(c.id).filter(h => h.kind === 'homework');
         const evs = hwOf(c.id).filter(h => h.kind === 'event');
         const ntc = noticesOf(c.id)[0];
+        const tt = SR.classTimeFor(c, t.short);
         return '<div class="card" style="margin-bottom:10px">' +
-          '<div class="row"><h3 class="grow">' + esc(c.name) + '</h3><span class="badge acc">' + esc(c.schedule) + '</span></div>' +
-          '<div class="muted small">학생 ' + namesOf(c.id).length + '명 · ' + esc(namesOf(c.id).join(', ')) + '</div>' +
+          '<div class="row"><h3 class="grow">' + esc(c.name) + '</h3><span class="badge acc">' + esc(tt ? '오늘 ' + tt + ' 수업' : '오늘 수업') + '</span></div>' +
+          '<div class="muted small">🕒 ' + esc(c.schedule) + ' · 학생 ' + namesOf(c.id).length + '명 · ' + esc(namesOf(c.id).join(', ')) + '</div>' +
           (hws.length ? '<div><span class="badge ok">숙제</span> <b>' + esc(hws[0].title) + '</b> <span class="due">' + esc(hws[0].due) + '</span></div>' : '<div class="muted small">등록된 숙제가 없어요.</div>') +
           (evs.length ? '<div><span class="badge warn">일정</span> ' + esc(evs[0].title) + ' <span class="muted small">' + esc(evs[0].detail) + '</span></div>' : '') +
           (ntc ? '<div class="notice"><div class="t">📣 공지</div><div class="b">' + esc(ntc.body) + '</div></div>' : '') +

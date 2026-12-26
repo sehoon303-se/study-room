@@ -21,17 +21,17 @@ GitHub Pages + Supabase(PostgREST polling 5초)로 동작하는 수학공부방�
 |---|---|
 | `index.html` | 플랫폼 허브 — 학생/선생님 앱 진입, 오늘 수업·반별 숙제·복습·공지 요약 |
 | `student.html` | 학생 앱 — 이름 + 개인 4자리 PIN 입장(명단에 있으면 첫 접속 때 PIN 설정, 미등록은 반 선택 후 PIN 설정·가입), 숙제·일정 체크, 어제 복습(PDF·사진 자료 보기·다운로드, 옛 글 자료의 확인문제 정답·풀이 토글), 폰 알림 켜기(웹 푸시 구독), 집중 타이머(25·50·10·직접), 질문·지각/결석·메시지 톡, 선생님께 전화/문자 |
-| `teacher.html` | 선생님 앱 — PIN 1212 / 원터치 입장, 학생·반 관리(반 추가·반 삭제, 수업 요일·시작 시각, 학생별 `PIN 설정됨`/`미설정` 배지·`PIN 초기화`), 숙제·일정 등록·삭제 및 학생별 완료 현황(반별 숙제 현황 카드에 누가 했는지/미완료 누구인지 표시), 수복습 자료(PDF·사진) 등록 및 복습 완료 현황, 학생별 학습시간 집계, 공지 등록 및 학생 메시지 답글·확인 |
+| `teacher.html` | 선생님 앱 — PIN 1212 / 원터치 입장, 학생·반 관리(반 추가·반 삭제, 수업 요일·**요일별 수업 시작 시각 `day_times`** 입력·전체 요일에 복사, 학생별 `PIN 설정됨`/`미설정` 배지·`PIN 초기화`), 숙제·일정 등록·삭제 및 학생별 완료 현황(반별 숙제 현황 카드에 누가 했는지/미완료 누구인지 표시), 수복습 자료(PDF·사진) 등록 및 복습 완료 현황, 학생별 학습시간 집계, 공지 등록 및 학생 메시지 답글·확인 |
 | `sw.js` | 서비스 워커 — 웹 푸시 수신(`push`)과 알림 클릭 시 학생 앱 열기(`notificationclick`) |
 | `manifest.webmanifest` | PWA 매니페스트 — 홈 화면에 추가(설치), `start_url: student.html` |
-| `common.js` | Supabase REST fetch, 자동 polling(5초), 4자리 PIN 해시 `hashPin(name, pin)`(Web Crypto SHA-256), 복습 자료 Storage `uploadFile`·`removeFile`·`publicUrl`·`filesOf`·`fileCardHtml`, VAPID 공개키 `VAPID_PUBLIC_KEY`, 오류 진단 `window.__SR_ERRORS`, `esc()` |
+| `common.js` | Supabase REST fetch, 자동 polling(5초), 4자리 PIN 해시 `hashPin(name, pin)`(Web Crypto SHA-256), 복습 자료 Storage `uploadFile`·`removeFile`·`publicUrl`·`filesOf`·`fileCardHtml`, VAPID 공개키 `VAPID_PUBLIC_KEY`, 오류 진단 `window.__SR_ERRORS`, `esc()`, 수업 시간 도우미 `daysOf`·`dayTimesOf`·`classTimeFor(c, 요일)`·`hasClassOn`·`buildSchedule`·`reminderLabel` |
 | `style.css` | 모던 화이트(#FFFFFF·#F6F7F9·#191F28) + 블루 포인트, 모바일 퍼스트, 44px 이상 터치 영역 |
 | `assets/logo.png` | 작심4일 수학공부방 로고(사용자 제공 이미지의 로고 영역만 크롭, 160×99) — 헤더 브랜드·파비콘 |
 | `assets/icon-192.png` · `assets/icon-512.png` | PWA·알림 아이콘(로고를 흰 바탕 정사각형에 담은 것) |
 | `schema.sql` | Supabase SQL Editor 에서 1회 실행하는 스키마·RLS·Realtime·초기 시드 |
 
 ## Supabase 테이블 (`sr_` 접두사)
-- `sr_classes` — 반 (id, name, schedule, days: text[] 수업 요일, time: `HH:MM` 수업 시작 시각, sort) · 반 추가는 `id = c_ + 타임스탬프`, 이름 중복 검사, `days`에 고른 요일 배열 저장(플랫폼 '오늘 수업' 자동 표시) · `time`은 수업 30분 전 푸시 알림에 사용(비면 `schedule` 문구에서 `HH:MM` 추출) · 학생이 있는 반은 삭제 차단, 빈 반은 확인 버튼을 한 번 더 눌러 삭제(숙제·일정·복습은 cascade로 함께 삭제, 해당 반 공지도 정리)
+- `sr_classes` — 반 (id, name, schedule, days: text[] 수업 요일, time: `HH:MM` 대표 시작 시각, day_times: jsonb 요일별 시작 시각 `{"화":"19:00","토":"14:00"}`, sort) · 반 추가는 `id = c_ + 타임스탬프`, 이름 중복 검사, `days`에 고른 요일 배열 저장(플랫폼 '오늘 수업' 자동 표시) · 선생님 앱에서 요일을 고르면 그 요일별로 시작 시각을 넣을 수 있고(선택), 저장할 때 `day_times`·`time`(첫 번째 시각)·`schedule`(전부 같으면 `화·토 19:00`, 다르면 `화 19:00 · 토 14:00`, 시각이 없으면 `화·토 수업`)을 함께 자동 생성 · 오늘 수업 시각과 수업 30분 전 푸시는 `day_times[오늘요일]` 우선, `day_times`가 통째로 빈 옛 반만 `time`·`schedule` 문구로 대체(`day_times`에 있는 요일이라도 그 요일이 비어 있으면 그 날은 알림 없음) · 학생이 있는 반은 삭제 차단, 빈 반은 확인 버튼을 한 번 더 눌러 삭제(숙제·일정·복습은 cascade로 함께 삭제, 해당 반 공지도 정리)
 - `sr_students` — 학생 (name, class_id, pin_hash) · `unique(name, class_id)` · 두 반 소속이면 두 줄 · `pin_hash`는 `SHA-256(이름|PIN)` hex, null이면 첫 접속 때 학생이 4자리 PIN을 만들어 같은 이름의 모든 반 행에 일괄 저장(선생님 앱의 `PIN 초기화`는 이 값을 null로 되돌림)
 - `sr_homeworks` — 숙제·일정 (class_id, kind: homework|event, title, detail, due)
 - `sr_hw_checks` — 숙제 완료 체크 (hw_id, student_name) · `unique(hw_id, student_name)`
@@ -48,7 +48,7 @@ GitHub Pages + Supabase(PostgREST polling 5초)로 동작하는 수학공부방�
 
 ### 웹 푸시 (학생 폰 알림)
 - 학생 앱 '어제 복습' 탭의 **폰 알림 켜기** 버튼 → 알림 허용 → `sw.js` 가 `pushManager.subscribe` 한 구독을 `sr_push_subs` 에 저장.
-- 발송은 작업 공간의 `scripts/study-room-push/push_sender.py` (이 저장소 밖 · VAPID 비밀키 `vapid.json` 도 거기에만 있음). 5분마다 돌리면 새 복습 자료·숙제·공지 알림과 수업 30분 전 알림을 처리한다.
+- 발송은 작업 공간의 `scripts/study-room-push/push_sender.py` (이 저장소 밖 · VAPID 비밀키 `vapid.json` 도 거기에만 있음). 5분마다 돌리면 새 복습 자료·숙제·공지 알림과 수업 30분 전 알림(그 날 요일의 `day_times` 시각 기준)을 처리한다.
 - iPhone 은 사파리에서 공유 → '홈 화면에 추가'로 설치한 뒤 그 앱에서만 알림을 켤 수 있다(iOS 16.4+).
 
 RLS 는 데모용으로 anon 전체 허용 정책(`sr_anon_all_*`)이며, 운영 시에는 역할별로 좁혀야 합니다.

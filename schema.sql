@@ -1,4 +1,4 @@
--- study-room · 수학공부방 3종 웹앱 스키마 v1.4 (sr_ 접두사만 추가, 재실행 안전)
+-- study-room · 수학공부방 3종 웹앱 스키마 v1.5 (sr_ 접두사만 추가, 재실행 안전)
 -- 학생·학부모 전화번호 컬럼 없음(이름·소속 반만 저장)
 -- v1.1: sr_students.pin_hash — 학생 4자리 PIN 의 SHA-256(name|pin) 해시 (평문 PIN 저장 안 함, null이면 첫 접속 시 학생이 설정)
 -- v1.2: sr_classes.days text[] — 수업 요일 배열(예: {화,토}). 플랫폼 '오늘 수업' 자동 표시에 사용(비어 있으면 schedule 문구로 대신 판단)
@@ -8,6 +8,8 @@
 -- v1.4: sr_classes.time text — 수업 시작 시각 'HH:MM' (수업 30분 전 푸시 알림용, 비면 schedule 문구에서 추출)
 --       sr_push_subs — 학생 폰 웹 푸시 구독 (student_name, class_id, endpoint, subscription jsonb) · unique(student_name, endpoint)
 --       sr_push_log  — 발송 기록·중복 방지 (event_key unique) — 발송 스크립트 scripts/study-room-push/push_sender.py 가 사용
+-- v1.5: sr_classes.day_times jsonb — 요일별 수업 시작 시각 {"화":"19:00","토":"14:00"}. 그 요일 수업 30분 전 푸시 기준
+--       (day_times 에 있는 요일은 그 시각, 없으면 그 요일은 알림 없음. day_times 가 통째로 빈 옛 반만 time·schedule 문구로 대체)
 create extension if not exists pgcrypto;
 
 create table if not exists public.sr_classes (
@@ -23,6 +25,13 @@ alter table public.sr_classes add column if not exists "time" text not null defa
 -- schedule 문구에 시각이 적혀 있으면 time 에 채워 본다 (예: '화·토 19:00' → '19:00')
 update public.sr_classes set "time" = substring(schedule from '([0-9]{1,2}:[0-9]{2})')
  where coalesce("time", '') = '' and schedule ~ '[0-9]{1,2}:[0-9]{2}';
+-- v1.5: 요일별 수업 시작 시각. days + time 이 있는 옛 반은 요일마다 같은 시각으로 채운다 (예: 화·토 19:00 → {"화":"19:00","토":"19:00"})
+alter table public.sr_classes add column if not exists day_times jsonb not null default '{}'::jsonb;
+update public.sr_classes c
+   set day_times = coalesce((select jsonb_object_agg(d, c."time") from unnest(c.days) as d), '{}'::jsonb)
+ where (c.day_times is null or c.day_times = '{}'::jsonb)
+   and coalesce(c."time", '') ~ '^([01]?[0-9]|2[0-3]):[0-5][0-9]$'
+   and coalesce(array_length(c.days, 1), 0) > 0;
 
 create table if not exists public.sr_students (
   id uuid primary key default gen_random_uuid(), name text not null,
@@ -102,14 +111,15 @@ create table if not exists public.sr_push_log (
 );
 create index if not exists idx_sr_push_log_created on public.sr_push_log(created_at desc);
 
-insert into public.sr_classes (id,name,schedule,sort,days,"time") values
- ('c1','예비고1 화토','화·토 19:00',1,array['화','토'],'19:00'),
- ('c2','예비고3 화토(수능)','화·토 수능',2,array['화','토'],''),
- ('c3','예비고3 일(미적2)','일요일 미적2',3,array['일'],'')
+insert into public.sr_classes (id,name,schedule,sort,days,"time",day_times) values
+ ('c1','예비고1 화토','화·토 19:00',1,array['화','토'],'19:00','{"화":"19:00","토":"19:00"}'::jsonb),
+ ('c2','예비고3 화토(수능)','화·토 수능',2,array['화','토'],'','{}'::jsonb),
+ ('c3','예비고3 일(미적2)','일요일 미적2',3,array['일'],'','{}'::jsonb)
 on conflict (id) do nothing;
 update public.sr_classes set days = array['화','토'] where id in ('c1','c2') and coalesce(array_length(days,1),0)=0;
 update public.sr_classes set days = array['일'] where id = 'c3' and coalesce(array_length(days,1),0)=0;
 update public.sr_classes set "time" = '19:00' where id = 'c1' and coalesce("time", '') = '';
+update public.sr_classes set day_times = '{"화":"19:00","토":"19:00"}'::jsonb where id = 'c1' and coalesce(day_times, '{}'::jsonb) = '{}'::jsonb;
 
 insert into public.sr_students (name,class_id) values
  ('김지아','c1'),('정서희','c1'),('서형준','c1'),

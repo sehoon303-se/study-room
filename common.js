@@ -57,6 +57,75 @@ window.SR = (function () {
   function todayKey(d) { d = d || new Date(); return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); }
   function dayKey(iso) { const d = new Date(iso); return isNaN(d.getTime()) ? '' : todayKey(d); }
 
+  /* ---------- 반 수업 요일 · 요일별 시작 시각(day_times) ---------- */
+  function daysOf(c) {
+    if (Array.isArray(c && c.days)) return c.days.filter(Boolean);
+    return String((c && c.days) || '').split(',').map(s => s.trim()).filter(Boolean);
+  }
+  /* '9:00' → '09:00' · 잘못된 값은 '' */
+  function hhmm(v) {
+    const m = /^([0-9]{1,2}):([0-9]{2})$/.exec(String(v == null ? '' : v).trim());
+    if (!m) return '';
+    const h = Number(m[1]), mi = Number(m[2]);
+    if (h > 23 || mi > 59) return '';
+    return pad2(h) + ':' + pad2(mi);
+  }
+  /* sr_classes.day_times → {요일: 'HH:MM'} (잘못된 값·빈 값은 뺀다) */
+  function dayTimesOf(c) {
+    let dt = c && c.day_times;
+    if (typeof dt === 'string') { try { dt = JSON.parse(dt); } catch (e) { dt = {}; } }
+    const out = {};
+    if (dt && typeof dt === 'object' && !Array.isArray(dt)) {
+      Object.keys(dt).forEach(k => { const t = hhmm(dt[k]); if (t) out[k] = t; });
+    }
+    return out;
+  }
+  /* 그 요일(day)의 수업 시작 시각.
+     day_times 에 그 요일이 있으면 그 시각, day_times 가 하나라도 있으면 그 요일은 시각 없음(알림 없음).
+     day_times 가 통째로 빈 옛 반만 대표 시각(time)으로 대체한다. day 를 안 주면 대표 시각 */
+  function classTimeFor(c, day) {
+    if (!c) return '';
+    const dts = dayTimesOf(c);
+    const keys = Object.keys(dts);
+    if (keys.length) {
+      if (day) return Object.prototype.hasOwnProperty.call(dts, day) ? dts[day] : '';
+      return hhmm(c.time) || dts[keys[0]];
+    }
+    return hhmm(c.time);
+  }
+  /* 그 요일에 수업이 있는지 — days 배열 우선, 비어 있으면 schedule 문구로 대신 판단 */
+  function hasClassOn(c, day) {
+    const dl = daysOf(c);
+    return dl.length ? dl.indexOf(day) >= 0 : String((c && c.schedule) || '').indexOf(day) >= 0;
+  }
+  /* 요일 칩(days) + 요일별 시각(dayTimes)으로 schedule 문구를 만든다.
+     전부 같으면 '화·토 19:00' · 다르면 '화 19:00 · 토 14:00' · 시각이 없으면 '화·토 수업' */
+  function buildSchedule(days, dayTimes) {
+    days = (days || []).filter(Boolean);
+    const dt = dayTimes || {};
+    const timed = days.filter(d => hhmm(dt[d]));
+    if (!timed.length) return (days.join('·') + ' 수업').trim();
+    const uniq = new Set(timed.map(d => hhmm(dt[d])));
+    if (timed.length === days.length && uniq.size === 1) return days.join('·') + ' ' + hhmm(dt[timed[0]]);
+    return days.map(d => hhmm(dt[d]) ? d + ' ' + hhmm(dt[d]) : d).join(' · ');
+  }
+  /* 반 목록 알림 배지용 — '화·토 19:00' / '화 19:00 · 토 14:00', 시각이 없으면 '' */
+  function reminderLabel(c) {
+    if (!c) return '';
+    const dl = daysOf(c);
+    const dts = dayTimesOf(c);
+    if (Object.keys(dts).length) {
+      const timed = dl.filter(d => dts[d]);
+      if (!timed.length) return '';
+      const uniq = new Set(timed.map(d => dts[d]));
+      if (timed.length === dl.length && uniq.size === 1) return dl.join('·') + ' ' + dts[timed[0]];
+      return dl.map(d => dts[d] ? d + ' ' + dts[d] : d).join(' · ');
+    }
+    const t = hhmm(c.time);
+    if (!t) return '';
+    return dl.length ? dl.join('·') + ' ' + t : t;
+  }
+
   /* ---------- 키 선택 (publishable 우선, 실패 시 legacy anon) ---------- */
   async function pickKey() {
     if (st.key) return st.key;
@@ -268,6 +337,7 @@ window.SR = (function () {
     init: pickKey, list, insert, insertIgnore, update, updateBy, remove, removeBy, loadAll, watch, conn, store,
     hashPin, hexOf,
     REVIEW_BUCKET, MAX_FILE_BYTES, fileKind, fileOk, fmtSize, uploadFile, removeFile, publicUrl, filesOf, fileCardHtml,
-    esc, uid, nowISO, pad2, eq, fmtTime, fmtMin, todayKey, dayKey, lastError: () => st.lastErr
+    esc, uid, nowISO, pad2, eq, fmtTime, fmtMin, todayKey, dayKey, lastError: () => st.lastErr,
+    daysOf, hhmm, dayTimesOf, classTimeFor, hasClassOn, buildSchedule, reminderLabel
   };
 })();

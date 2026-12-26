@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-title" content="수학공부방">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-<link rel="stylesheet" href="style.css?v=20261226h">
+<link rel="stylesheet" href="style.css?v=20261227a">
 <title>작심4일 수학공부방 · 학생</title>
 </head>
 <body>
@@ -172,7 +172,7 @@
   </section>
 </div>
 
-<script src="common.js?v=20261226h"></script>
+<script src="common.js?v=20261227a"></script>
 <script>
 (function () {
   const $ = id => document.getElementById(id);
@@ -372,6 +372,27 @@
   }
 
   /* ================= 데이터·렌더 ================= */
+  function todayKor() { return SR.WEEK[new Date().getDay()]; }
+  /* 반 일정 문구 + 오늘 수업 시각 — day_times[오늘요일] 우선, 비어 있는 옛 반만 time 으로 대체 */
+  function schedText(c) {
+    if (!c) return '';
+    const base = c.schedule || '';
+    const dk = todayKor();
+    if (!SR.hasClassOn(c, dk)) return base;
+    const t = SR.classTimeFor(c, dk);
+    return (base ? base + ' · ' : '') + '오늘(' + dk + ') ' + (t ? t + ' ' : '') + '수업';
+  }
+  /* 오늘 수업 30분 전 알림 안내 (오늘 수업이 있고 그 요일 시각이 있을 때만) */
+  function todayPushHint() {
+    const d = S.data; if (!d || !S.classId) return '';
+    const cur = (d.classes || []).find(c => c.id === S.classId); if (!cur) return '';
+    const dk = todayKor();
+    if (!SR.hasClassOn(cur, dk)) return '';
+    const t = SR.classTimeFor(cur, dk); if (!t) return '';
+    const p = t.split(':');
+    const mins = (Number(p[0]) * 60 + Number(p[1]) - 30 + 1440) % 1440;
+    return '오늘(' + dk + ') ' + t + ' 수업 · ' + SR.pad2(Math.floor(mins / 60)) + ':' + SR.pad2(mins % 60) + '에 알림이 와요.';
+  }
   async function refresh(force) {
     const d = await SR.loadAll();
     const sig = JSON.stringify(d);
@@ -389,13 +410,14 @@
     const classes = d.classes.slice().sort((a, b) => (a.sort || 0) - (b.sort || 0));
     const cur = classes.find(c => c.id === S.classId);
     $('me-name').textContent = S.name;
-    $('class-sched').textContent = cur ? cur.schedule : '';
+    $('class-sched').textContent = cur ? schedText(cur) : '';
     $('class-chips').innerHTML = mines.map(id => {
       const c = classes.find(c => c.id === id); if (!c) return '';
       return '<button class="chip ' + (id === S.classId ? 'on' : '') + '" data-class="' + esc(id) + '">' + esc(c.name) + '</button>';
     }).join('');
 
     renderHw(); renderRev(); renderTalk(); renderFocus();
+    renderPush();
     SR.conn($('conn'));
   }
 
@@ -531,6 +553,9 @@
       if (Notification.permission === 'denied') st.textContent = '알림이 차단돼 있어요. 브라우저의 이 사이트 정보 → 알림에서 ‘허용’으로 바꿔 주세요.';
       else if (!(isIOS() && !isStandalone())) st.textContent = '새 복습 자료·숙제·공지가 올라오거나 수업 30분 전이면 이 폰으로 알려 드려요.';
     }
+    /* 오늘 수업이 있으면 그 요일 시작 시각 기준 30분 전 알림 시각을 붙여 보여 준다 */
+    const hint = todayPushHint();
+    if (hint && Notification.permission !== 'denied') st.textContent = st.textContent + ' ' + hint;
   }
 
   async function initPush() {

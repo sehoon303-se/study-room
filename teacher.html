@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#FFFFFF">
 <link rel="icon" type="image/png" href="assets/logo.png">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-<link rel="stylesheet" href="style.css?v=20261226h">
+<link rel="stylesheet" href="style.css?v=20261227a">
 <title>작심4일 수학공부방 · 선생님</title>
 </head>
 <body>
@@ -62,17 +62,15 @@
           <label class="fld">반 이름
             <input id="new-class-name" type="text" placeholder="예: 중3 화목반" maxlength="30">
           </label>
-          <label class="fld">수업 시간 · 요일 안내
-            <input id="new-class-schedule" type="text" placeholder="예: 화·목 17:30" maxlength="40">
-          </label>
-          <label class="fld">수업 시작 시각 (폰 알림용)
-            <input id="new-class-time" type="time" step="300">
-            <span class="hint">수업 30분 전에 그 반 학생 폰으로 알림이 가요. 비워 두면 알림을 보내지 않아요.</span>
-          </label>
           <div class="fld">수업 요일
             <div class="daychips" id="new-class-days"></div>
             <span class="hint">여러 요일을 고를 수 있어요. 고른 요일에 플랫폼 ‘오늘 수업’으로 자동 표시돼요.</span>
           </div>
+          <div class="fld">요일별 수업 시작 시각 <span style="font-weight:500">(폰 알림용 · 선택)</span>
+            <div class="daytimes" id="new-class-daytimes"></div>
+            <span class="hint">요일마다 시작 시각이 다르면 각각 넣어 주세요. 그 요일 수업 30분 전에 그 반 학생 폰으로 알림이 가요. 비워 둔 요일은 알림을 보내지 않아요.</span>
+          </div>
+          <div class="sched-preview muted small" id="new-class-preview"></div>
           <button class="btn block" id="add-class-btn">반 추가</button>
           <div class="msg" id="class-msg"></div>
           <p class="muted small">추가한 반은 반 칩, 학생 추가·숙제·복습·공지의 반 선택, 학생 앱 신규 가입 반 선택, 플랫폼 허브에 바로 나타나요.</p>
@@ -193,12 +191,12 @@
   </section>
 </div>
 
-<script src="common.js?v=20261226h"></script>
+<script src="common.js?v=20261227a"></script>
 <script>
 (function () {
   const $ = id => document.getElementById(id);
   const esc = SR.esc;
-  const TS = { data: null, sig: '', tab: 'students', classId: '', drafts: {}, newDays: [], delClassId: '', editClass: null, editClassMsg: null, editStu: null, hwClassTouched: false, ntTouched: false, editHw: null, editNotice: null, rvFiles: [], rvBusy: false };
+  const TS = { data: null, sig: '', tab: 'students', classId: '', drafts: {}, newDays: [], newDayTimes: {}, delClassId: '', editClass: null, editClassMsg: null, editStu: null, hwClassTouched: false, ntTouched: false, editHw: null, editNotice: null, rvFiles: [], rvBusy: false };
   const DAY_ORDER = ['월', '화', '수', '목', '금', '토', '일'];
   const KIND = { question: '❓ 질문', late: '⏰ 지각', absent: '🙋 결석', message: '💬 메시지', notice: '📣 공지' };
   const TABS = ['students', 'hw', 'review', 'time', 'notice'];
@@ -300,12 +298,52 @@
       '<button type="button" class="chip' + (TS.newDays.indexOf(d) >= 0 ? ' on' : '') + '" data-day="' + d + '" aria-pressed="' + (TS.newDays.indexOf(d) >= 0) + '">' + d + '</button>'
     ).join('');
   }
+  /* 요일별 시작 시각 입력 줄. mode: 'new'(반 추가) | 'edit'(반 수정) */
+  function dayTimeRowsHtml(days, times, mode) {
+    if (!days.length) return '<span class="muted small">수업 요일을 먼저 골라 주세요.</span>';
+    const attr = mode === 'edit' ? 'data-edit-daytime' : 'data-new-daytime';
+    const clearAttr = mode === 'edit' ? 'data-clear-edit-daytime' : 'data-clear-new-daytime';
+    const copyAttr = mode === 'edit' ? 'data-copy-edit-daytime' : 'data-copy-new-daytime';
+    const first = days.find(d => SR.hhmm(times && times[d]));
+    return days.map(d => {
+      const v = SR.hhmm(times && times[d]);
+      return '<div class="daytime-row"><span class="dt-day">' + d + '</span>' +
+        '<input type="time" step="300" ' + attr + '="' + d + '" value="' + esc(v) + '" aria-label="' + d + '요일 수업 시작 시각">' +
+        '<button type="button" class="mini" ' + clearAttr + '="' + d + '">지우기</button></div>';
+    }).join('') +
+      (first ? '<button type="button" class="btn sm line" ' + copyAttr + '="' + first + '">' + first + ' ' + esc(SR.hhmm(times[first])) + '을 모든 요일에 채우기</button>' : '');
+  }
+  function renderNewDayTimes() {
+    $('new-class-daytimes').innerHTML = dayTimeRowsHtml(TS.newDays, TS.newDayTimes, 'new');
+    updateNewPreview();
+  }
+  function updateNewPreview() {
+    const p = $('new-class-preview'); if (!p) return;
+    p.textContent = TS.newDays.length ? '수업 시간 표시(자동): ' + SR.buildSchedule(TS.newDays, TS.newDayTimes) : '';
+  }
+  /* 기존 반의 day_times — 비어 있는 옛 반은 대표 시각(time)을 요일마다 미리 채워 보여 준다 */
+  function editDayTimesOf(c) {
+    const dt = SR.dayTimesOf(c);
+    if (!Object.keys(dt).length) {
+      const t = SR.hhmm(c && c.time);
+      if (t) daysOf(c).forEach(d => { dt[d] = t; });
+    }
+    return dt;
+  }
+  function renderEditDayTimes() {
+    const ec = TS.editClass; if (!ec) return;
+    const box = document.querySelector('[data-edit-daytimes]');
+    if (box) box.innerHTML = dayTimeRowsHtml(ec.days, ec.dayTimes, 'edit');
+    const pv = document.querySelector('[data-edit-preview]');
+    if (pv) pv.textContent = ec.days.length ? '수업 시간 표시(자동): ' + SR.buildSchedule(ec.days, ec.dayTimes) : '';
+  }
   function toggleDay(d) {
     const i = TS.newDays.indexOf(d);
     if (i >= 0) TS.newDays.splice(i, 1);
     else TS.newDays.push(d);
     TS.newDays = DAY_ORDER.filter(x => TS.newDays.indexOf(x) >= 0);
     renderDayChips();
+    renderNewDayTimes();
   }
   function renderClassManage() {
     const d = TS.data; if (!d) return;
@@ -318,7 +356,7 @@
       const dl = daysOf(c);
       const body = '<div class="grow"><b>' + esc(c.name) + '</b>' +
         (c.schedule ? ' <span class="badge acc">' + esc(c.schedule) + '</span>' : '') +
-        (c.time ? ' <span class="badge ok">🔔 ' + esc(c.time) + ' 30분 전 알림</span>' : ' <span class="badge">🔔 알림 시각 없음</span>') +
+        (SR.reminderLabel(c) ? ' <span class="badge ok">🔔 ' + esc(SR.reminderLabel(c)) + ' 30분 전 알림</span>' : ' <span class="badge">🔔 알림 시각 없음</span>') +
         (dl.length ? ' <span class="badge">' + esc(dl.join('·')) + ' 요일</span>' : '') +
         '<div class="muted small">학생 ' + n + '명' + (hw ? ' · 숙제/일정 ' + hw + '건' : '') + (rv ? ' · 복습 ' + rv + '건' : '') + '</div></div>';
       if (TS.delClassId === c.id) {
@@ -335,9 +373,9 @@
         return '<div class="card tight" data-edit-class-box="' + esc(c.id) + '" style="margin-bottom:8px;background:#F5F9FF;border-color:#CFE2FF">' +
           '<h3>✏️ 반 수정</h3>' +
           '<label class="fld">반 이름<input type="text" data-edit-class-name maxlength="30" placeholder="예: 중3 화목반" value="' + esc(ec.name) + '"></label>' +
-          '<label class="fld">수업 시간 · 요일 안내<input type="text" data-edit-class-schedule maxlength="40" placeholder="예: 화·목 17:30" value="' + esc(ec.schedule) + '"></label>' +
-          '<label class="fld">수업 시작 시각 (폰 알림용)<input type="time" step="300" data-edit-class-time value="' + esc(ec.time || '') + '"></label>' +
           '<div class="fld">수업 요일<div class="daychips" data-edit-class-days>' + chips + '</div><span class="hint">여러 요일을 고를 수 있어요. 최소 1개는 골라야 해요.</span></div>' +
+          '<div class="fld">요일별 수업 시작 시각 <span style="font-weight:500">(폰 알림용 · 선택)</span><div class="daytimes" data-edit-daytimes>' + dayTimeRowsHtml(ec.days, ec.dayTimes, 'edit') + '</div><span class="hint">요일마다 시각이 다르면 각각 넣어 주세요. 그 요일 수업 30분 전에 알림이 가요. 비워 둔 요일은 알림을 보내지 않아요.</span></div>' +
+          '<div class="sched-preview muted small" data-edit-preview>' + (ec.days.length ? '수업 시간 표시(자동): ' + esc(SR.buildSchedule(ec.days, ec.dayTimes)) : '') + '</div>' +
           '<div class="msg' + (em && em.bad ? ' bad' : '') + '" data-edit-class-msg>' + esc(em ? em.text : '') + '</div>' +
           '<div class="row"><button class="btn sm grow" data-save-class="' + esc(c.id) + '">저장</button><button class="btn sm line grow" data-cancel-class>취소</button></div>' +
           '</div>';
@@ -351,7 +389,7 @@
     const d = TS.data; if (!d) return;
     const c = (d.classes || []).find(c => c.id === id); if (!c) return;
     TS.delClassId = '';
-    TS.editClass = { id: c.id, name: c.name || '', schedule: c.schedule || '', time: c.time || '', days: daysOf(c).slice() };
+    TS.editClass = { id: c.id, name: c.name || '', schedule: c.schedule || '', time: c.time || '', days: daysOf(c).slice(), dayTimes: editDayTimesOf(c) };
     TS.editClassMsg = null;
     renderClassManage();
     const el = document.querySelector('[data-edit-class-name]');
@@ -366,34 +404,33 @@
       const on = ec.days.indexOf(b.dataset.editDay) >= 0;
       b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
+    renderEditDayTimes();
   }
   async function saveClass(id) {
     const ec = TS.editClass; if (!ec || ec.id !== id) return;
     const nmEl = document.querySelector('[data-edit-class-name]');
-    const scEl = document.querySelector('[data-edit-class-schedule]');
-    const tmEl = document.querySelector('[data-edit-class-time]');
     const name = String(nmEl ? nmEl.value : ec.name).trim();
-    const schedule = String(scEl ? scEl.value : ec.schedule).trim();
-    const time = String(tmEl ? tmEl.value : (ec.time || '')).trim();
     const days = ec.days.slice();
+    const dayTimes = {};
+    days.forEach(d => { const t = SR.hhmm(ec.dayTimes && ec.dayTimes[d]); if (t) dayTimes[d] = t; });
     const fail = t => { TS.editClassMsg = { text: t, bad: true }; renderClassManage(); };
     if (!name) return fail('반 이름을 입력해 주세요.');
     if (days.length === 0) return fail('수업 요일을 하나 이상 골라 주세요.');
     if ((TS.data.classes || []).some(c => c.id !== id && String(c.name || '').trim() === name)) return fail('‘' + name + '’ 반이 이미 있어요. 다른 이름을 써 주세요.');
     const m = $('class-msg');
-    const sched = schedule || (days.join('·') + ' 수업');
+    const sched = SR.buildSchedule(days, dayTimes);
+    const time = days.map(d => dayTimes[d]).find(Boolean) || '';
     try {
-      await SR.update('sr_classes', id, { name: name, schedule: sched, days: days, time: time });
+      await SR.update('sr_classes', id, { name: name, schedule: sched, days: days, time: time, day_times: dayTimes });
       TS.editClass = null; TS.editClassMsg = null;
-      m.textContent = '‘' + name + '’ 반 정보를 수정했어요. (' + sched + ' · ' + days.join('·') + (time ? ' · ' + time + ' 시작' : '') + ')'; m.className = 'msg';
+      const rl = SR.reminderLabel({ days: days, day_times: dayTimes, time: time });
+      m.textContent = '‘' + name + '’ 반 정보를 수정했어요. (' + sched + (rl ? ' · 30분 전 알림 ' + rl : ' · 알림 시각 없음') + ')'; m.className = 'msg';
       await load(true);
     } catch (e) { fail('반을 수정하지 못했어요: ' + (e.message || e)); }
   }
   async function addClass() {
     const m = $('class-msg');
     const name = $('new-class-name').value.trim();
-    const schedule = $('new-class-schedule').value.trim();
-    const time = $('new-class-time').value.trim();
     const days = TS.newDays.slice();
     if (!name) { m.textContent = '반 이름을 입력해 주세요.'; m.className = 'msg bad'; return; }
     if (!days.length) { m.textContent = '수업 요일을 하나 이상 골라 주세요.'; m.className = 'msg bad'; return; }
@@ -401,22 +438,27 @@
     if ((TS.data.classes || []).some(c => String(c.name || '').trim() === name)) {
       m.textContent = '‘' + name + '’ 반이 이미 있어요. 다른 이름을 써 주세요.'; m.className = 'msg bad'; return;
     }
+    const dayTimes = {};
+    days.forEach(d => { const t = SR.hhmm(TS.newDayTimes[d]); if (t) dayTimes[d] = t; });
+    const time = days.map(d => dayTimes[d]).find(Boolean) || '';
     const row = {
       id: SR.uid('c_'),
       name: name,
-      schedule: schedule || (days.join('·') + ' 수업'),
+      schedule: SR.buildSchedule(days, dayTimes),
       days: days,
       time: time,
+      day_times: dayTimes,
       memo: '',
       sort: cls.reduce((a, c) => Math.max(a, Number(c.sort) || 0), 0) + 1,
       active: true
     };
     try {
       await SR.insert('sr_classes', row);
-      $('new-class-name').value = ''; $('new-class-schedule').value = ''; $('new-class-time').value = '';
-      TS.newDays = []; renderDayChips();
+      $('new-class-name').value = '';
+      TS.newDays = []; TS.newDayTimes = {}; renderDayChips(); renderNewDayTimes();
       TS.classId = row.id; TS.delClassId = '';
-      m.textContent = '‘' + row.name + '’ 반을 추가했어요. (' + row.schedule + ' · ' + days.join('·') + (time ? ' · ' + time + ' 시작' : '') + ')'; m.className = 'msg';
+      const rl = SR.reminderLabel(row);
+      m.textContent = '‘' + row.name + '’ 반을 추가했어요. (' + row.schedule + (rl ? ' · 30분 전 알림 ' + rl : ' · 알림 시각 없음') + ')'; m.className = 'msg';
       await load();
     } catch (e) { m.textContent = '반을 추가하지 못했어요: ' + (e.message || e); m.className = 'msg bad'; }
   }
@@ -981,7 +1023,21 @@
 
   $('main').addEventListener('input', e => {
     const cn = e.target.closest('[data-edit-class-name]'); if (cn && TS.editClass) { TS.editClass.name = cn.value; return; }
-    const cs = e.target.closest('[data-edit-class-schedule]'); if (cs && TS.editClass) { TS.editClass.schedule = cs.value; return; }
+    const edt = e.target.closest('[data-edit-daytime]');
+    if (edt && TS.editClass) {
+      const d = edt.dataset.editDaytime;
+      if (SR.hhmm(edt.value)) TS.editClass.dayTimes[d] = edt.value; else delete TS.editClass.dayTimes[d];
+      const pv = document.querySelector('[data-edit-preview]');
+      if (pv) pv.textContent = TS.editClass.days.length ? '수업 시간 표시(자동): ' + SR.buildSchedule(TS.editClass.days, TS.editClass.dayTimes) : '';
+      return;
+    }
+    const ndt = e.target.closest('[data-new-daytime]');
+    if (ndt) {
+      const d = ndt.dataset.newDaytime;
+      if (SR.hhmm(ndt.value)) TS.newDayTimes[d] = ndt.value; else delete TS.newDayTimes[d];
+      updateNewPreview();
+      return;
+    }
     const sn = e.target.closest('[data-edit-stu-name]'); if (sn && TS.editStu) { TS.editStu.name = sn.value; return; }
     const eh = TS.editHw;
     if (eh) {
@@ -993,6 +1049,20 @@
     if (en && e.target.closest('[data-edit-nt-body]')) { en.body = e.target.value; return; }
   });
   $('main').addEventListener('change', e => {
+    const edt = e.target.closest('[data-edit-daytime]');
+    if (edt && TS.editClass) {
+      const d = edt.dataset.editDaytime;
+      if (SR.hhmm(edt.value)) TS.editClass.dayTimes[d] = edt.value; else delete TS.editClass.dayTimes[d];
+      renderEditDayTimes();
+      return;
+    }
+    const ndt = e.target.closest('[data-new-daytime]');
+    if (ndt) {
+      const d = ndt.dataset.newDaytime;
+      if (SR.hhmm(ndt.value)) TS.newDayTimes[d] = ndt.value; else delete TS.newDayTimes[d];
+      renderNewDayTimes();
+      return;
+    }
     const sc = e.target.closest('[data-edit-stu-class]'); if (sc && TS.editStu) TS.editStu.classId = sc.value;
     const hc = e.target.closest('[data-edit-hw-class]'); if (hc && TS.editHw) { TS.editHw.classId = hc.value; renderHw(); return; }
     const hk = e.target.closest('[data-edit-hw-kind]'); if (hk && TS.editHw) { TS.editHw.kind = hk.value; return; }
@@ -1004,6 +1074,10 @@
     const cs = e.target.closest('[data-save-class]'); if (cs) { saveClass(cs.dataset.saveClass); return; }
     const cc = e.target.closest('[data-cancel-class]'); if (cc) { TS.editClass = null; TS.editClassMsg = null; renderClassManage(); return; }
     const ed = e.target.closest('[data-edit-day]'); if (ed) { toggleEditDay(ed.dataset.editDay); return; }
+    const cnd = e.target.closest('[data-clear-new-daytime]'); if (cnd) { delete TS.newDayTimes[cnd.dataset.clearNewDaytime]; renderNewDayTimes(); return; }
+    const cpd = e.target.closest('[data-copy-new-daytime]'); if (cpd) { const t = SR.hhmm(TS.newDayTimes[cpd.dataset.copyNewDaytime]); if (t) { TS.newDays.forEach(d => { TS.newDayTimes[d] = t; }); renderNewDayTimes(); } return; }
+    const ced = e.target.closest('[data-clear-edit-daytime]'); if (ced && TS.editClass) { delete TS.editClass.dayTimes[ced.dataset.clearEditDaytime]; renderEditDayTimes(); return; }
+    const cpe = e.target.closest('[data-copy-edit-daytime]'); if (cpe && TS.editClass) { const t = SR.hhmm(TS.editClass.dayTimes[cpe.dataset.copyEditDaytime]); if (t) { TS.editClass.days.forEach(d => { TS.editClass.dayTimes[d] = t; }); renderEditDayTimes(); } return; }
     const es = e.target.closest('[data-edit-stu]'); if (es) { openEditStu(es.dataset.editStu); return; }
     const ss = e.target.closest('[data-save-stu]'); if (ss) { saveStudent(ss.dataset.saveStu); return; }
     const sc = e.target.closest('[data-cancel-stu]'); if (sc) { TS.editStu = null; renderStudents(); return; }
@@ -1039,6 +1113,7 @@
   async function boot() {
     renderRvPicked();
     renderDayChips();
+    renderNewDayTimes();
     const saved = SR.store.get('sr_teacher', null);
     if (saved && saved.ok) { $('gate').hidden = true; $('app').hidden = false; try { await load(true); } catch (e) { } }
     SR.watch(async () => { if (!$('app').hidden) await load(); }, 5000);
