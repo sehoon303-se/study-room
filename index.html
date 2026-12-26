@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#FFFFFF">
 <link rel="icon" type="image/png" href="assets/logo.png">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-<link rel="stylesheet" href="style.css?v=20261226f">
+<link rel="stylesheet" href="style.css?v=20261226g">
 <title>작심4일 수학공부방 · 플랫폼</title>
 </head>
 <body>
@@ -60,7 +60,7 @@
   </main>
 </div>
 
-<script src="common.js?v=20261226f"></script>
+<script src="common.js?v=20261226g"></script>
 <script>
 (function () {
   const $ = id => document.getElementById(id);
@@ -117,12 +117,14 @@
       const names = namesOf(c.id);
       const hws = hwOf(c.id).filter(h => h.kind === 'homework');
       const rv = reviewsOf(c.id)[0];
+      const rvFiles = rv ? SR.filesOf(rv) : [];
+      const rvMeta = rvFiles.length ? '자료 ' + rvFiles.length + '개' : '확인문제 ' + (rv && Array.isArray(rv.quiz) ? rv.quiz.length : 0) + '개';
       const ntc = noticesOf(c.id)[0];
       return '<div class="card" style="margin-bottom:10px">' +
         '<div class="row"><h3 class="grow">' + esc(c.name) + '</h3><span class="badge acc">' + esc(c.schedule) + '</span></div>' +
         '<div class="muted small">👥 ' + names.length + '명 — ' + esc(names.join(', ') || '등록된 학생 없음') + '</div>' +
         '<div class="small"><b>숙제</b> ' + (hws.length ? esc(hws[0].title) + ' <span class="muted">' + esc(hws[0].due) + '</span>' : '<span class="muted">없음</span>') + '</div>' +
-        '<div class="small"><b>어제 복습</b> ' + (rv ? esc(rv.unit) + ' <span class="muted">· 확인문제 ' + (Array.isArray(rv.quiz) ? rv.quiz.length : 0) + '개</span>' : '<span class="muted">없음</span>') + '</div>' +
+        '<div class="small"><b>어제 복습</b> ' + (rv ? esc(rv.unit) + ' <span class="muted">· ' + rvMeta + '</span>' : '<span class="muted">없음</span>') + '</div>' +
         (ntc ? '<div class="small"><b>공지</b> ' + esc(ntc.body) + '</div>' : '') +
         '</div>';
     }).join('') || '<div class="empty">아직 등록된 반이 없어요.</div>';

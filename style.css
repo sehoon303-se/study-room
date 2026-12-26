@@ -199,3 +199,21 @@ table.time td.num { text-align: right; font-family: var(--mono); font-weight: 70
 @media (min-width: 520px) {
   .app { margin-top: 16px; margin-bottom: 16px; min-height: calc(100dvh - 32px); border-radius: 28px; overflow: hidden; }
 }
+
+/* 복습 자료 파일 (PDF·이미지) */
+.rv-files { display: flex; flex-direction: column; gap: 10px; }
+.rv-file { display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--line); border-radius: 14px; background: #FAFBFC; }
+.rv-shot { display: block; border-radius: 10px; overflow: hidden; background: #fff; border: 1px solid var(--line); }
+.rv-thumb { display: block; width: 100%; max-height: 360px; object-fit: contain; background: #fff; }
+.rv-thumb.sm { width: 52px; height: 52px; border-radius: 10px; border: 1px solid var(--line); flex: none; }
+.rv-pdf { display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 8px 10px; border-radius: 12px; background: #fff; border: 1px solid var(--line); color: var(--ink); }
+.rv-ic { font-size: 26px; line-height: 1; flex: none; }
+.rv-pdf .grow { display: flex; flex-direction: column; min-width: 0; }
+.rv-name { font-size: 15px; font-weight: 800; word-break: break-all; }
+.rv-meta { word-break: break-all; }
+.rv-meta-in { display: block; }
+.rv-acts { gap: 6px; }
+.rv-acts .btn { text-decoration: none; }
+.rv-picked { display: flex; flex-direction: column; gap: 6px; }
+.rv-pick { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 12px; background: #FAFBFC; }
+.fld input[type="file"] { padding: 8px; background: #fff; font-size: 14px; }

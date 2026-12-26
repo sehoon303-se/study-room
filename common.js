@@ -97,6 +97,102 @@ window.SR = (function () {
   const remove = (table, id) => rest(table + '?id=eq.' + eq(id), { method: 'DELETE' });
   const removeBy = (table, query) => rest(table + '?' + query, { method: 'DELETE' });
 
+  /* ---------- 복습 자료 파일 Storage (버킷 sr-review-files · public) ----------
+     PDF 와 이미지(jpg·png·webp·heic 등)만 허용, 파일당 최대 50MB.
+     업로드: POST /storage/v1/object/sr-review-files/<path> (본문=파일 원본)
+     공개 URL: /storage/v1/object/public/sr-review-files/<path>[?download=파일명]
+     삭제: DELETE /storage/v1/object/sr-review-files/<path> */
+  const REVIEW_BUCKET = 'sr-review-files';
+  const MAX_FILE_BYTES = 50 * 1024 * 1024;
+  const FILE_EXT = /\.(pdf|png|jpe?g|webp|gif|heic|heif|bmp)$/i;
+  const FILE_MIME = /^(application\/pdf|image\/[a-z0-9.+-]+)$/i;
+
+  function fileKind(f) {
+    const type = String((f && f.type) || '').toLowerCase();
+    const name = String((f && f.name) || '');
+    if (type === 'application/pdf' || (/\.pdf$/i.test(name) && type.indexOf('image/') !== 0)) return 'pdf';
+    if (type.indexOf('image/') === 0 || FILE_EXT.test(name)) return 'image';
+    return '';
+  }
+  function fileOk(f) {
+    const type = String((f && f.type) || '').toLowerCase();
+    return FILE_MIME.test(type) || FILE_EXT.test(String((f && f.name) || ''));
+  }
+  function fmtSize(b) {
+    b = Number(b) || 0;
+    if (b < 1024) return b + 'B';
+    if (b < 1024 * 1024) return (b / 1024).toFixed(b < 10240 ? 1 : 0) + 'KB';
+    return (b / 1024 / 1024).toFixed(1) + 'MB';
+  }
+  function safeFileName(name) {
+    const n = String(name || 'file').normalize('NFC').replace(/[\\/:*?"<>|#%\s]+/g, '_').replace(/_+/g, '_').slice(-80);
+    return n || 'file';
+  }
+  function encPath(p) { return String(p).split('/').map(eq).join('/'); }
+  function publicUrl(path, downloadName) {
+    const u = SB_URL + '/storage/v1/object/public/' + REVIEW_BUCKET + '/' + encPath(path);
+    return downloadName ? u + '?download=' + eq(downloadName) : u;
+  }
+  async function uploadFile(file) {
+    if (!file) throw new Error('파일이 비어 있어요.');
+    if (!fileOk(file)) throw new Error('PDF나 이미지 파일만 올릴 수 있어요: ' + (file.name || ''));
+    if (file.size > MAX_FILE_BYTES) throw new Error('파일이 너무 커요(최대 50MB): ' + file.name);
+    await pickKey();
+    const path = todayKey() + '/' + uid('f') + '_' + safeFileName(file.name);
+    const type = file.type || (fileKind(file) === 'pdf' ? 'application/pdf' : 'application/octet-stream');
+    let r, txt;
+    try {
+      r = await fetch(SB_URL + '/storage/v1/object/' + REVIEW_BUCKET + '/' + encPath(path), {
+        method: 'POST',
+        headers: { apikey: st.key, Authorization: 'Bearer ' + st.key, 'Content-Type': type, 'cache-control': '3600' },
+        body: file
+      });
+      txt = await r.text();
+    } catch (e) {
+      st.lastErr = 'net ' + (e && e.message || e);
+      window.__SR_ERRORS.push(st.lastErr);
+      throw new Error('네트워크 오류로 파일을 올리지 못했어요: ' + file.name);
+    }
+    if (!r.ok) {
+      st.lastErr = r.status + ' ' + txt.slice(0, 200);
+      window.__SR_ERRORS.push(st.lastErr + ' [UPLOAD ' + path.slice(0, 60) + ']');
+      let detail = '';
+      try { detail = JSON.parse(txt).message || ''; } catch (e) { }
+      throw new Error('파일을 올리지 못했어요(' + r.status + (detail ? ' ' + detail : '') + '): ' + file.name);
+    }
+    st.lastOk = Date.now();
+    return { name: file.name, path: path, size: file.size, type: type };
+  }
+  async function removeFile(path) {
+    if (!path) return false;
+    try {
+      await pickKey();
+      const r = await fetch(SB_URL + '/storage/v1/object/' + REVIEW_BUCKET + '/' + encPath(path), {
+        method: 'DELETE', headers: { apikey: st.key, Authorization: 'Bearer ' + st.key }
+      });
+      return r.ok;
+    } catch (e) { return false; }
+  }
+  /* sr_reviews.files 는 [{name, path, size, type}] 또는 JSON 문자열 — 항상 배열로 돌려줍니다. */
+  function filesOf(r) {
+    let f = r && r.files;
+    if (typeof f === 'string') { try { f = JSON.parse(f); } catch (e) { f = []; } }
+    return Array.isArray(f) ? f.filter(x => x && x.path) : [];
+  }
+  /* 복습 자료 파일 한 개 보기: 이미지는 썸네일(누르면 원본 새 창), PDF 는 아이콘+이름, 아래에 ‘보기’·‘다운로드’. */
+  function fileCardHtml(f) {
+    if (!f || !f.path) return '';
+    const url = publicUrl(f.path), dl = publicUrl(f.path, f.name || 'file');
+    const kind = fileKind(f);
+    const meta = (kind === 'pdf' ? 'PDF' : '사진') + (f.size ? ' · ' + fmtSize(f.size) : '');
+    const head = kind === 'image'
+      ? '<a class="rv-shot" href="' + esc(url) + '" target="_blank" rel="noopener"><img class="rv-thumb" src="' + esc(url) + '" alt="' + esc(f.name || '') + '" loading="lazy"></a>' +
+        '<div class="rv-meta small"><b class="rv-name">' + esc(f.name || '') + '</b> <span class="muted">' + esc(meta) + '</span></div>'
+      : '<a class="rv-pdf" href="' + esc(url) + '" target="_blank" rel="noopener"><span class="rv-ic">📄</span><span class="grow"><b class="rv-name">' + esc(f.name || '') + '</b><span class="muted small rv-meta-in">' + esc(meta) + '</span></span></a>';
+    return '<div class="rv-file">' + head +
+      '<div class="row rv-acts"><a class="btn sm line grow" href="' + esc(url) + '" target="_blank" rel="noopener">보기</a><a class="btn sm soft grow" href="' + esc(dl) + '">다운로드</a></div></div>';
+  }
+
   /* ---------- 학생 4자리 PIN 해시 ----------
      평문 PIN 은 DB·네트워크에 남기지 않고 SHA-256(name + '|' + pin) 해시만 저장합니다.
      Web Crypto(https/localhost)에서만 동작하며, 결과는 소문자 hex 64자리입니다. */
@@ -162,6 +258,7 @@ window.SR = (function () {
     SB_URL, TABLES, TEACHER_PHONE, TEACHER_PHONE_SHOW, TEACHER_PIN, WEEK, st,
     init: pickKey, list, insert, insertIgnore, update, updateBy, remove, removeBy, loadAll, watch, conn, store,
     hashPin, hexOf,
+    REVIEW_BUCKET, MAX_FILE_BYTES, fileKind, fileOk, fmtSize, uploadFile, removeFile, publicUrl, filesOf, fileCardHtml,
     esc, uid, nowISO, pad2, eq, fmtTime, fmtMin, todayKey, dayKey, lastError: () => st.lastErr
   };
 })();

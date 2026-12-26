@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#FFFFFF">
 <link rel="icon" type="image/png" href="assets/logo.png">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-<link rel="stylesheet" href="style.css?v=20261226f">
+<link rel="stylesheet" href="style.css?v=20261226g">
 <title>작심4일 수학공부방 · 선생님</title>
 </head>
 <body>
@@ -124,18 +124,18 @@
       <!-- 수업 복습 -->
       <div id="panel-review" class="panel" hidden>
         <div class="card">
-          <h3>어제 수업 복습 등록 <span class="badge acc" id="rv-cur"></span></h3>
-          <label class="fld">단원명
-            <input id="rv-unit" type="text" placeholder="예: 곱셈 공식의 변형" maxlength="60">
+          <h3>어제 수업 복습 자료 등록 <span class="badge acc" id="rv-cur"></span></h3>
+          <label class="fld">자료 제목
+            <input id="rv-unit" type="text" placeholder="예: 12/26 수업 자료 — 곱셈 공식의 변형" maxlength="60">
           </label>
-          <label class="fld">핵심 개념 요약
-            <textarea id="rv-summary" placeholder="줄바꿈 그대로 학생 화면에 보여요.&#10;예: (a+b)² = a² + 2ab + b²"></textarea>
+          <label class="fld">복습 자료 파일 (PDF · 사진)
+            <input id="rv-files" type="file" accept="application/pdf,image/*" multiple>
+            <span class="hint">PDF 또는 이미지(jpg·png·webp·heic 등)를 여러 개 한 번에 고를 수 있어요. 파일당 최대 50MB.</span>
           </label>
-          <div class="sec-t" style="margin-top:4px">확인문제 <span>학생은 정답·풀이 보기를 눌러 확인해요</span></div>
-          <div id="rv-quiz-rows" class="panel"></div>
-          <button class="btn soft block sm" id="rv-add-q">＋ 확인문제 추가</button>
-          <button class="btn block" id="rv-add">복습 등록</button>
+          <div id="rv-file-list" class="rv-picked"></div>
+          <button class="btn block" id="rv-add">복습 자료 올리기</button>
           <div class="msg" id="rv-msg"></div>
+          <p class="muted small">올린 뒤에는 파일 수정이 안 돼요. 바꾸려면 카드의 ‘삭제’를 누르고 다시 올려 주세요.</p>
         </div>
         <div class="sec-t">등록된 복습 <span id="trv-count"></span></div>
         <div id="trv-list"></div>
@@ -189,12 +189,12 @@
   </section>
 </div>
 
-<script src="common.js?v=20261226f"></script>
+<script src="common.js?v=20261226g"></script>
 <script>
 (function () {
   const $ = id => document.getElementById(id);
   const esc = SR.esc;
-  const TS = { data: null, sig: '', tab: 'students', classId: '', drafts: {}, newDays: [], delClassId: '', editClass: null, editClassMsg: null, editStu: null, hwClassTouched: false, ntTouched: false, editHw: null, editNotice: null };
+  const TS = { data: null, sig: '', tab: 'students', classId: '', drafts: {}, newDays: [], delClassId: '', editClass: null, editClassMsg: null, editStu: null, hwClassTouched: false, ntTouched: false, editHw: null, editNotice: null, rvFiles: [], rvBusy: false };
   const DAY_ORDER = ['월', '화', '수', '목', '금', '토', '일'];
   const KIND = { question: '❓ 질문', late: '⏰ 지각', absent: '🙋 결석', message: '💬 메시지', notice: '📣 공지' };
   const TABS = ['students', 'hw', 'review', 'time', 'notice'];
@@ -233,6 +233,7 @@
     TS.data = null; TS.sig = ''; TS.drafts = {};
     TS.delClassId = ''; TS.editClass = null; TS.editClassMsg = null; TS.editStu = null;
     TS.hwClassTouched = false; TS.ntTouched = false; TS.editHw = null; TS.editNotice = null;
+    TS.rvFiles = []; renderRvPicked(); $('rv-msg').textContent = '';
     $('app').hidden = true; $('gate').hidden = false;
     $('pin-input').value = ''; gateMsg('');
   }
@@ -684,13 +685,41 @@
     catch (e) { $('hw-msg').textContent = '삭제하지 못했어요: ' + (e.message || e); $('hw-msg').className = 'msg bad'; }
   }
 
-  /* ================= 수업 복습 ================= */
-  function rvRowHtml() {
-    return '<div class="quiz" data-row>' +
-      '<label class="fld">확인문제<input class="rv-q" type="text" placeholder="예: a + b = 5, ab = 3일 때 a² + b²의 값은?"></label>' +
-      '<div class="row"><label class="fld grow">정답<input class="rv-a" type="text" placeholder="예: 19"></label><button class="del" data-del-q>삭제</button></div>' +
-      '<label class="fld">풀이 (선택)<input class="rv-s" type="text" placeholder="예: (a+b)² − 2ab = 25 − 6 = 19"></label>' +
-      '</div>';
+  /* ================= 수업 복습 (PDF·이미지 자료) ================= */
+  function renderRvPicked() {
+    const box = $('rv-file-list');
+    (TS.rvUrls || []).forEach(u => { try { URL.revokeObjectURL(u); } catch (e) { } });
+    TS.rvUrls = [];
+    const files = TS.rvFiles || [];
+    box.innerHTML = files.map((f, i) => {
+      const kind = SR.fileKind(f);
+      let thumb;
+      if (kind === 'image') {
+        const u = URL.createObjectURL(f); TS.rvUrls.push(u);
+        thumb = '<img class="rv-thumb sm" src="' + u + '" alt="">';
+      } else thumb = '<span class="rv-ic">📄</span>';
+      return '<div class="rv-pick" data-rv-pick="' + i + '">' + thumb +
+        '<div class="grow"><b class="rv-name">' + esc(f.name) + '</b> <span class="muted small">' + esc(SR.fmtSize(f.size)) + (kind === 'pdf' ? ' · PDF' : ' · 사진') + '</span></div>' +
+        '<button class="del" data-rm-rvfile="' + i + '"' + (TS.rvBusy ? ' disabled' : '') + '>빼기</button></div>';
+    }).join('') || '<div class="muted small">아직 고른 파일이 없어요.</div>';
+  }
+  function onRvPick(input) {
+    const m = $('rv-msg');
+    const picked = Array.from(input.files || []);
+    input.value = '';
+    if (!picked.length) return;
+    const bad = [], big = [];
+    picked.forEach(f => {
+      if (!SR.fileOk(f)) { bad.push(f.name); return; }
+      if (f.size > SR.MAX_FILE_BYTES) { big.push(f.name); return; }
+      TS.rvFiles.push(f);
+    });
+    renderRvPicked();
+    const notes = [];
+    if (bad.length) notes.push('PDF·이미지 파일이 아니라서 뺐어요: ' + bad.join(', '));
+    if (big.length) notes.push('50MB를 넘어서 뺐어요: ' + big.join(', '));
+    if (notes.length) { m.textContent = notes.join(' / '); m.className = 'msg bad'; }
+    else { m.textContent = '파일 ' + TS.rvFiles.length + '개를 골랐어요. 제목을 넣고 ‘복습 자료 올리기’를 누르세요.'; m.className = 'msg'; }
   }
   function renderReview() {
     const d = TS.data, cid = TS.classId;
@@ -701,42 +730,58 @@
     $('trv-list').innerHTML = revs.length ? revs.map(r => {
       const done = d.revChecks.filter(c => c.review_id === r.id).map(c => c.student_name);
       const quiz = quizOf(r);
+      const files = SR.filesOf(r);
       const chips = students.map(n => '<span class="who-chip ' + (done.indexOf(n) >= 0 ? 'done' : '') + '">' + (done.indexOf(n) >= 0 ? '✓ ' : '○ ') + esc(n) + '</span>').join('');
+      const kindBadge = files.length ? '<span class="badge acc">자료 ' + files.length + '개</span>' : (quiz.length ? '<span class="badge acc">확인문제 ' + quiz.length + '개</span>' : '');
       return '<div class="card" style="margin-bottom:10px">' +
         '<div class="row"><h3 class="grow">' + esc(r.unit) + '</h3><button class="del" data-del-rv="' + esc(r.id) + '">삭제</button></div>' +
-        '<div class="row"><span class="badge">' + esc(SR.fmtTime(r.created_at)) + '</span><span class="badge acc">확인문제 ' + quiz.length + '개</span><span class="badge ' + (students.length && done.length >= students.length ? 'ok' : (done.length ? 'warn' : '')) + '">복습 완료 ' + done.length + '/' + students.length + '</span></div>' +
+        '<div class="row"><span class="badge">' + esc(SR.fmtTime(r.created_at)) + '</span>' + kindBadge + '<span class="badge ' + (students.length && done.length >= students.length ? 'ok' : (done.length ? 'warn' : '')) + '">복습 완료 ' + done.length + '/' + students.length + '</span></div>' +
+        (files.length ? '<div class="rv-files">' + files.map(f => SR.fileCardHtml(f)).join('') + '</div>' : '') +
         (r.summary ? '<div class="summary pre small">' + esc(r.summary) + '</div>' : '') +
         quiz.map((q, i) => '<div class="small"><b>Q' + (i + 1) + '.</b> ' + esc(q.q) + ' <span class="muted">→ ' + esc(q.a) + '</span></div>').join('') +
         (students.length ? '<div class="status-chips">' + chips + '</div>' : '') +
         '</div>';
-    }).join('') : '<div class="empty">이 반에 등록된 복습이 없어요.</div>';
-  }
-  function collectQuiz() {
-    const out = [];
-    document.querySelectorAll('#rv-quiz-rows [data-row]').forEach(row => {
-      const q = row.querySelector('.rv-q').value.trim();
-      if (!q) return;
-      out.push({ q: q, a: row.querySelector('.rv-a').value.trim(), s: row.querySelector('.rv-s').value.trim() });
-    });
-    return out;
+    }).join('') : '<div class="empty">이 반에 등록된 복습 자료가 없어요.</div>';
   }
   async function addReview() {
     const m = $('rv-msg');
+    if (TS.rvBusy) return;
     const unit = $('rv-unit').value.trim();
-    const summary = $('rv-summary').value.trim();
-    const quiz = collectQuiz();
-    if (!unit) { m.textContent = '단원명을 입력해 주세요.'; m.className = 'msg bad'; return; }
-    if (!summary && !quiz.length) { m.textContent = '핵심 요약이나 확인문제를 하나 이상 넣어 주세요.'; m.className = 'msg bad'; return; }
+    const files = (TS.rvFiles || []).slice();
+    if (!unit) { m.textContent = '자료 제목을 입력해 주세요.'; m.className = 'msg bad'; return; }
+    if (!files.length) { m.textContent = '복습 자료 파일(PDF 또는 사진)을 하나 이상 골라 주세요.'; m.className = 'msg bad'; return; }
+    TS.rvBusy = true; renderRvPicked();
+    const btn = $('rv-add'); btn.disabled = true; btn.textContent = '올리는 중…';
+    const done = [];
     try {
-      await SR.insert('sr_reviews', { class_id: TS.classId, unit: unit, summary: summary, quiz: quiz });
-      $('rv-unit').value = ''; $('rv-summary').value = '';
-      $('rv-quiz-rows').innerHTML = rvRowHtml();
-      m.textContent = '복습을 등록했어요. 학생 앱 ‘어제 복습’에 바로 보여요.'; m.className = 'msg';
-      await load();
-    } catch (e) { m.textContent = '등록하지 못했어요: ' + (e.message || e); m.className = 'msg bad'; }
+      for (let i = 0; i < files.length; i++) {
+        m.textContent = '파일 올리는 중… (' + (i + 1) + '/' + files.length + ') ' + files[i].name; m.className = 'msg';
+        done.push(await SR.uploadFile(files[i]));
+      }
+      m.textContent = '등록하는 중…'; m.className = 'msg';
+      await SR.insert('sr_reviews', { class_id: TS.classId, unit: unit, summary: '', quiz: [], files: done });
+      TS.rvFiles = []; renderRvPicked();
+      $('rv-unit').value = '';
+      m.textContent = '복습 자료 ' + done.length + '개를 올렸어요. 학생 앱 ‘어제 복습’에 바로 보여요.'; m.className = 'msg';
+      await load(true);
+    } catch (e) {
+      for (const f of done) { try { await SR.removeFile(f.path); } catch (e2) { } }
+      m.textContent = '올리지 못했어요: ' + (e.message || e); m.className = 'msg bad';
+    } finally {
+      TS.rvBusy = false; btn.disabled = false; btn.textContent = '복습 자료 올리기';
+      renderRvPicked();
+    }
   }
   async function delReview(id) {
-    try { await SR.remove('sr_reviews', id); await load(); }
+    const r = (TS.data.reviews || []).find(x => x.id === id);
+    const files = SR.filesOf(r);
+    try {
+      await SR.remove('sr_reviews', id);
+      let left = 0;
+      for (const f of files) { if (!(await SR.removeFile(f.path))) left++; }
+      if (left) { $('rv-msg').textContent = '복습은 지웠는데 파일 ' + left + '개는 지우지 못했어요. 잠시 뒤 다시 시도해 주세요.'; $('rv-msg').className = 'msg bad'; }
+      await load(true);
+    }
     catch (e) { $('rv-msg').textContent = '삭제하지 못했어요: ' + (e.message || e); $('rv-msg').className = 'msg bad'; }
   }
 
@@ -913,7 +958,7 @@
   $('add-stu-btn').addEventListener('click', addStudent);
   $('hw-add').addEventListener('click', addHw);
   $('rv-add').addEventListener('click', addReview);
-  $('rv-add-q').addEventListener('click', () => { $('rv-quiz-rows').insertAdjacentHTML('beforeend', rvRowHtml()); });
+  $('rv-files').addEventListener('change', e => onRvPick(e.target));
   $('nt-add').addEventListener('click', addNotice);
 
   $('main').addEventListener('input', e => {
@@ -957,7 +1002,7 @@
     const snt = e.target.closest('[data-save-nt]'); if (snt) { saveNotice(snt.dataset.saveNt); return; }
     const cnt = e.target.closest('[data-cancel-nt]'); if (cnt) { TS.editNotice = null; renderNotice(); return; }
     const c = e.target.closest('[data-del-rv]'); if (c) { delReview(c.dataset.delRv); return; }
-    const dq = e.target.closest('[data-del-q]'); if (dq) { const row = dq.closest('[data-row]'); if (row && document.querySelectorAll('#rv-quiz-rows [data-row]').length > 1) row.remove(); else if (row) row.querySelectorAll('input').forEach(i => i.value = ''); return; }
+    const rmf = e.target.closest('[data-rm-rvfile]'); if (rmf) { if (!TS.rvBusy) { TS.rvFiles.splice(Number(rmf.dataset.rmRvfile), 1); renderRvPicked(); } return; }
     const rs = e.target.closest('[data-reply-save]'); if (rs) { saveReply(rs.dataset.replySave); return; }
     const ru = e.target.closest('[data-reply-unset]'); if (ru) { unsetReply(ru.dataset.replyUnset); return; }
     const dm = e.target.closest('[data-del-msg]');
@@ -974,7 +1019,7 @@
 
   /* ================= 시작 ================= */
   async function boot() {
-    $('rv-quiz-rows').innerHTML = rvRowHtml();
+    renderRvPicked();
     renderDayChips();
     const saved = SR.store.get('sr_teacher', null);
     if (saved && saved.ok) { $('gate').hidden = true; $('app').hidden = false; try { await load(true); } catch (e) { } }

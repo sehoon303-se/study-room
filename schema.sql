@@ -1,7 +1,10 @@
--- study-room · 수학공부방 3종 웹앱 스키마 v1.2 (sr_ 접두사만 추가, 재실행 안전)
+-- study-room · 수학공부방 3종 웹앱 스키마 v1.3 (sr_ 접두사만 추가, 재실행 안전)
 -- 학생·학부모 전화번호 컬럼 없음(이름·소속 반만 저장)
 -- v1.1: sr_students.pin_hash — 학생 4자리 PIN 의 SHA-256(name|pin) 해시 (평문 PIN 저장 안 함, null이면 첫 접속 시 학생이 설정)
 -- v1.2: sr_classes.days text[] — 수업 요일 배열(예: {화,토}). 플랫폼 '오늘 수업' 자동 표시에 사용(비어 있으면 schedule 문구로 대신 판단)
+-- v1.3: sr_reviews.files jsonb — 복습 자료 파일 목록 [{name, path, size, type}] (버킷 sr-review-files)
+--       Storage 버킷 sr-review-files (public, 50MB) + 정책 sr_review_files_anon_all (anon·authenticated 전체 허용)
+--       기존 summary·quiz 컬럼은 옛 행 호환을 위해 남겨 둡니다(새 등록은 summary='' quiz='[]').
 create extension if not exists pgcrypto;
 
 create table if not exists public.sr_classes (
@@ -43,6 +46,8 @@ create table if not exists public.sr_reviews (
   unit text not null default '', summary text not null default '',
   quiz jsonb not null default '[]'::jsonb, created_at timestamptz not null default now()
 );
+-- v1.3: 복습 자료 파일 목록 (이미 만들어졌던 테이블에도 더한다)
+alter table public.sr_reviews add column if not exists files jsonb not null default '[]'::jsonb;
 
 create table if not exists public.sr_rev_checks (
   id uuid primary key default gen_random_uuid(),
@@ -123,6 +128,20 @@ begin
     end;
   end loop;
 end $$;
+
+-- ===== v1.3 Storage: 복습 자료 버킷 sr-review-files =====
+-- public 버킷 → 공개 URL(/storage/v1/object/public/sr-review-files/...)로 누구나 조회 가능
+-- 파일 크기 한도 50MB(52428800), mime 제한 없음(앱에서 PDF·이미지만 거부)
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('sr-review-files', 'sr-review-files', true, 52428800, null)
+on conflict (id) do update set public = true, file_size_limit = 52428800, allowed_mime_types = null;
+
+-- sr_ 테이블과 같은 데모 수준(anon 전체 허용)으로 이 버킷의 객체만 허용
+drop policy if exists "sr_review_files_anon_all" on storage.objects;
+create policy "sr_review_files_anon_all" on storage.objects
+  for all to anon, authenticated
+  using (bucket_id = 'sr-review-files')
+  with check (bucket_id = 'sr-review-files');
 
 notify pgrst, 'reload schema';
 

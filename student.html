@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#FFFFFF">
 <link rel="icon" type="image/png" href="assets/logo.png">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-<link rel="stylesheet" href="style.css?v=20261226f">
+<link rel="stylesheet" href="style.css?v=20261226g">
 <title>작심4일 수학공부방 · 학생</title>
 </head>
 <body>
@@ -158,7 +158,7 @@
   </section>
 </div>
 
-<script src="common.js?v=20261226f"></script>
+<script src="common.js?v=20261226g"></script>
 <script>
 (function () {
   const $ = id => document.getElementById(id);
@@ -423,8 +423,10 @@
     $('rev-list').innerHTML = revs.length ? revs.map(r => {
       const done = d.revChecks.some(c => c.review_id === r.id && c.student_name === me);
       const quiz = quizOf(r);
+      const files = SR.filesOf(r);
       return '<div class="card" style="margin-bottom:10px">' +
         '<div class="row"><h3 class="grow">' + esc(r.unit) + '</h3><span class="badge">' + esc(SR.fmtTime(r.created_at)) + '</span></div>' +
+        (files.length ? '<div class="rv-files">' + files.map(f => SR.fileCardHtml(f)).join('') + '</div>' : '') +
         (r.summary ? '<div class="summary pre">' + esc(r.summary) + '</div>' : '') +
         quiz.map((q, i) => {
           const key = r.id + ':' + i, open = !!S.openQuiz[key];
@@ -437,7 +439,7 @@
         '<div class="hw" style="margin-top:4px">' +
         '<button class="check ' + (done ? 'on' : '') + '" data-rev="' + esc(r.id) + '" aria-label="복습 완료 체크">✓</button>' +
         '<div class="hw-body"><div class="hw-title ' + (done ? 'done' : '') + '">복습 완료</div>' +
-        '<div class="muted small">' + (done ? '체크했어요. 잘했어요!' : '핵심 개념을 읽고 확인문제를 풀어 봤다면 눌러 주세요.') + '</div></div>' +
+        '<div class="muted small">' + (done ? '체크했어요. 잘했어요!' : (files.length ? '복습 자료를 다 봤다면 눌러 주세요.' : '핵심 개념을 읽고 확인문제를 풀어 봤다면 눌러 주세요.')) + '</div></div>' +
         '</div></div>';
     }).join('') : '<div class="empty">아직 등록된 복습 자료가 없어요.</div>';
   }
