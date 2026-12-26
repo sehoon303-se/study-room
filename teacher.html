@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#FFFFFF">
 <link rel="icon" type="image/png" href="assets/logo.png">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-<link rel="stylesheet" href="style.css?v=20261226d">
+<link rel="stylesheet" href="style.css?v=20261226e">
 <title>작심4일 수학공부방 · 선생님</title>
 </head>
 <body>
@@ -182,12 +182,12 @@
   </section>
 </div>
 
-<script src="common.js?v=20261226d"></script>
+<script src="common.js?v=20261226e"></script>
 <script>
 (function () {
   const $ = id => document.getElementById(id);
   const esc = SR.esc;
-  const TS = { data: null, sig: '', tab: 'students', classId: '', drafts: {}, newDays: [], delClassId: '' };
+  const TS = { data: null, sig: '', tab: 'students', classId: '', drafts: {}, newDays: [], delClassId: '', editClass: null, editClassMsg: null, editStu: null };
   const DAY_ORDER = ['월', '화', '수', '목', '금', '토', '일'];
   const KIND = { question: '❓ 질문', late: '⏰ 지각', absent: '🙋 결석', message: '💬 메시지', notice: '📣 공지' };
   const TABS = ['students', 'hw', 'review', 'time', 'notice'];
@@ -224,6 +224,7 @@
   function logout() {
     SR.store.del('sr_teacher');
     TS.data = null; TS.sig = ''; TS.drafts = {};
+    TS.delClassId = ''; TS.editClass = null; TS.editClassMsg = null; TS.editStu = null;
     $('app').hidden = true; $('gate').hidden = false;
     $('pin-input').value = ''; gateMsg('');
   }
@@ -298,9 +299,65 @@
           '<div class="small" style="color:var(--danger);font-weight:700">‘' + esc(c.name) + '’ 반을 정말 삭제할까요?' + (hw || rv ? ' 이 반의 숙제·일정 ' + hw + '건, 복습 ' + rv + '건도 함께 사라져요.' : '') + '</div>' +
           '<div class="row"><button class="btn sm danger grow" data-del-class-yes="' + esc(c.id) + '">삭제</button><button class="btn sm line grow" data-del-class-no>취소</button></div>';
       }
+      if (TS.editClass && TS.editClass.id === c.id) {
+        const ec = TS.editClass, em = TS.editClassMsg;
+        const chips = DAY_ORDER.map(dy => {
+          const on = ec.days.indexOf(dy) >= 0;
+          return '<button type="button" class="chip' + (on ? ' on' : '') + '" data-edit-day="' + dy + '" aria-pressed="' + on + '">' + dy + '</button>';
+        }).join('');
+        return '<div class="card tight" data-edit-class-box="' + esc(c.id) + '" style="margin-bottom:8px;background:#F5F9FF;border-color:#CFE2FF">' +
+          '<h3>✏️ 반 수정</h3>' +
+          '<label class="fld">반 이름<input type="text" data-edit-class-name maxlength="30" placeholder="예: 중3 화목반" value="' + esc(ec.name) + '"></label>' +
+          '<label class="fld">수업 시간 · 요일 안내<input type="text" data-edit-class-schedule maxlength="40" placeholder="예: 화·목 17:30" value="' + esc(ec.schedule) + '"></label>' +
+          '<div class="fld">수업 요일<div class="daychips" data-edit-class-days>' + chips + '</div><span class="hint">여러 요일을 고를 수 있어요. 최소 1개는 골라야 해요.</span></div>' +
+          '<div class="msg' + (em && em.bad ? ' bad' : '') + '" data-edit-class-msg>' + esc(em ? em.text : '') + '</div>' +
+          '<div class="row"><button class="btn sm grow" data-save-class="' + esc(c.id) + '">저장</button><button class="btn sm line grow" data-cancel-class>취소</button></div>' +
+          '</div>';
+      }
       return '<div class="card tight" style="margin-bottom:8px"><div class="row">' + body +
+        '<button class="mini" data-edit-class="' + esc(c.id) + '">수정</button>' +
         '<button class="del" data-del-class="' + esc(c.id) + '">반 삭제</button></div></div>';
     }).join('') : '<div class="muted small">등록된 반이 없어요.</div>';
+  }
+  function openEditClass(id) {
+    const d = TS.data; if (!d) return;
+    const c = (d.classes || []).find(c => c.id === id); if (!c) return;
+    TS.delClassId = '';
+    TS.editClass = { id: c.id, name: c.name || '', schedule: c.schedule || '', days: daysOf(c).slice() };
+    TS.editClassMsg = null;
+    renderClassManage();
+    const el = document.querySelector('[data-edit-class-name]');
+    if (el) { try { el.focus({ preventScroll: true }); el.scrollIntoView({ block: 'nearest' }); } catch (e) { } }
+  }
+  function toggleEditDay(day) {
+    const ec = TS.editClass; if (!ec) return;
+    const i = ec.days.indexOf(day);
+    if (i >= 0) ec.days.splice(i, 1); else ec.days.push(day);
+    ec.days = DAY_ORDER.filter(x => ec.days.indexOf(x) >= 0);
+    document.querySelectorAll('[data-edit-day]').forEach(b => {
+      const on = ec.days.indexOf(b.dataset.editDay) >= 0;
+      b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  }
+  async function saveClass(id) {
+    const ec = TS.editClass; if (!ec || ec.id !== id) return;
+    const nmEl = document.querySelector('[data-edit-class-name]');
+    const scEl = document.querySelector('[data-edit-class-schedule]');
+    const name = String(nmEl ? nmEl.value : ec.name).trim();
+    const schedule = String(scEl ? scEl.value : ec.schedule).trim();
+    const days = ec.days.slice();
+    const fail = t => { TS.editClassMsg = { text: t, bad: true }; renderClassManage(); };
+    if (!name) return fail('반 이름을 입력해 주세요.');
+    if (days.length === 0) return fail('수업 요일을 하나 이상 골라 주세요.');
+    if ((TS.data.classes || []).some(c => c.id !== id && String(c.name || '').trim() === name)) return fail('‘' + name + '’ 반이 이미 있어요. 다른 이름을 써 주세요.');
+    const m = $('class-msg');
+    const sched = schedule || (days.join('·') + ' 수업');
+    try {
+      await SR.update('sr_classes', id, { name: name, schedule: sched, days: days });
+      TS.editClass = null; TS.editClassMsg = null;
+      m.textContent = '‘' + name + '’ 반 정보를 수정했어요. (' + sched + ' · ' + days.join('·') + ')'; m.className = 'msg';
+      await load(true);
+    } catch (e) { fail('반을 수정하지 못했어요: ' + (e.message || e)); }
   }
   async function addClass() {
     const m = $('class-msg');
@@ -365,9 +422,25 @@
     const pinTools = n => pinByName[n]
       ? '<span class="pin-tools"><span class="badge ok">PIN 설정됨</span><button class="mini" data-reset-pin="' + esc(n) + '">PIN 초기화</button></span>'
       : '<span class="pin-tools"><span class="badge">미설정</span></span>';
-    $('stu-list').innerHTML = stu.length ? stu.map(s =>
-      '<div class="stu-row"><span class="nm">' + esc(s.name) + '</span>' + pinTools(s.name) + '<button class="del" data-del-stu="' + esc(s.id) + '">삭제</button></div>'
-    ).join('') : '<div class="muted small">이 반에 등록된 학생이 없어요.</div>';
+    const clsOpts = sortedClasses(d).map(c => '<option value="' + esc(c.id) + '">' + esc(c.name) + '</option>').join('');
+    $('stu-list').innerHTML = stu.length ? stu.map(s => {
+      const editing = TS.editStu && TS.editStu.id === s.id;
+      let html = '<div class="stu-item"><div class="stu-row"><span class="nm">' + esc(s.name) + '</span>' + pinTools(s.name) +
+        '<button class="mini" data-edit-stu="' + esc(s.id) + '">수정</button>' +
+        '<button class="del" data-del-stu="' + esc(s.id) + '">삭제</button></div>';
+      if (editing) {
+        const es = TS.editStu;
+        html += '<div class="edit-box" data-edit-stu-box="' + esc(s.id) + '">' +
+          '<label class="fld">학생 이름<input type="text" data-edit-stu-name maxlength="20" placeholder="예: 홍길동" value="' + esc(es.name) + '"></label>' +
+          '<label class="fld">소속 반<select data-edit-stu-class>' + clsOpts + '</select></label>' +
+          '<div class="msg' + (es.bad ? ' bad' : '') + '" data-edit-stu-msg>' + esc(es.msg || '') + '</div>' +
+          '<div class="row"><button class="btn sm grow" data-save-stu="' + esc(s.id) + '">저장</button><button class="btn sm line grow" data-cancel-stu>취소</button></div>' +
+          '</div>';
+      }
+      return html + '</div>';
+    }).join('') : '<div class="muted small">이 반에 등록된 학생이 없어요.</div>';
+    const selEl = document.querySelector('[data-edit-stu-class]');
+    if (selEl && TS.editStu) selEl.value = TS.editStu.classId;
 
     const byName = {};
     d.students.forEach(s => { (byName[s.name] = byName[s.name] || []).push(cname(d, s.class_id)); });
@@ -402,8 +475,63 @@
     } catch (e) { m.textContent = '추가하지 못했어요: ' + (e.message || e); m.className = 'msg bad'; }
   }
   async function delStudent(id) {
-    try { await SR.remove('sr_students', id); $('stu-msg').textContent = ''; await load(); }
+    try {
+      if (TS.editStu && TS.editStu.id === id) TS.editStu = null;
+      await SR.remove('sr_students', id); $('stu-msg').textContent = ''; await load();
+    }
     catch (e) { $('stu-msg').textContent = '삭제하지 못했어요: ' + (e.message || e); $('stu-msg').className = 'msg bad'; }
+  }
+  function openEditStu(id) {
+    const d = TS.data; if (!d) return;
+    const s = d.students.find(x => x.id === id); if (!s) return;
+    TS.editStu = { id: s.id, name: s.name || '', classId: s.class_id || '', msg: '', bad: false };
+    renderStudents();
+    const el = document.querySelector('[data-edit-stu-name]');
+    if (el) { try { el.focus({ preventScroll: true }); el.scrollIntoView({ block: 'nearest' }); } catch (e) { } }
+  }
+  /* 이름이 바뀐 학생의 기존 학습 기록(student_name 기준)을 새 이름으로 옮깁니다.
+     같은 이름의 기록이 이미 있어 unique 충돌이 나면 한 행씩 옮기고 겹치는 행은 건너뜁니다. */
+  async function moveRecordName(table, oldName, newName) {
+    const q = 'student_name=eq.' + SR.eq(oldName);
+    try { await SR.updateBy(table, q, { student_name: newName }); return; }
+    catch (e) {
+      let rows = [];
+      try { rows = (await SR.list(table, 'created_at.asc')).filter(r => r.student_name === oldName); } catch (e2) { return; }
+      for (const r of rows) {
+        try { await SR.update(table, r.id, { student_name: newName }); } catch (e3) { /* 겹치는 기록은 건너뜀 */ }
+      }
+    }
+  }
+  async function saveStudent(id) {
+    const es = TS.editStu; if (!es || es.id !== id) return;
+    const d = TS.data; const s = d.students.find(x => x.id === id);
+    if (!s) { TS.editStu = null; renderStudents(); return; }
+    const nmEl = document.querySelector('[data-edit-stu-name]');
+    const scEl = document.querySelector('[data-edit-stu-class]');
+    const name = String(nmEl ? nmEl.value : es.name).replace(/\s+/g, '');
+    const classId = scEl ? scEl.value : es.classId;
+    const fail = t => { es.msg = t; es.bad = true; renderStudents(); };
+    if (!name) return fail('학생 이름을 입력해 주세요.');
+    if (!(d.classes || []).some(c => c.id === classId)) return fail('소속 반을 골라 주세요.');
+    if (d.students.some(x => x.id !== id && x.class_id === classId && x.name === name)) return fail('‘' + name + '’ 학생은 ‘' + cname(d, classId) + '’ 반에 이미 있어요. 다른 반을 고르거나 다른 이름을 써 주세요.');
+    const oldName = s.name, oldClass = s.class_id;
+    if (name === oldName && classId === oldClass) { TS.editStu = null; renderStudents(); return; }
+    const m = $('stu-msg');
+    try {
+      const patch = { name: name, class_id: classId };
+      /* 이름이 바뀌면 PIN 해시(SHA-256(name|pin))가 더 이상 맞지 않으니 비워 두고 새 PIN을 만들게 합니다 */
+      if (name !== oldName) patch.pin_hash = null;
+      await SR.update('sr_students', id, patch);
+      if (name !== oldName) {
+        await moveRecordName('sr_hw_checks', oldName, name);
+        await moveRecordName('sr_rev_checks', oldName, name);
+        await moveRecordName('sr_study_logs', oldName, name);
+      }
+      TS.editStu = null;
+      m.textContent = '‘' + (name !== oldName ? oldName + '’ → ‘' + name + '’ 학생' : oldName + '’ 학생') + ' 정보를 수정했어요. (' + cname(d, classId) + ' 반)';
+      m.className = 'msg';
+      await load(true);
+    } catch (e) { fail('학생 정보를 수정하지 못했어요: ' + (e.message || e)); }
   }
 
   /* ================= 숙제·일정 ================= */
@@ -603,7 +731,22 @@
   $('rv-add-q').addEventListener('click', () => { $('rv-quiz-rows').insertAdjacentHTML('beforeend', rvRowHtml()); });
   $('nt-add').addEventListener('click', addNotice);
 
+  $('main').addEventListener('input', e => {
+    const cn = e.target.closest('[data-edit-class-name]'); if (cn && TS.editClass) { TS.editClass.name = cn.value; return; }
+    const cs = e.target.closest('[data-edit-class-schedule]'); if (cs && TS.editClass) { TS.editClass.schedule = cs.value; return; }
+    const sn = e.target.closest('[data-edit-stu-name]'); if (sn && TS.editStu) { TS.editStu.name = sn.value; return; }
+  });
+  $('main').addEventListener('change', e => {
+    const sc = e.target.closest('[data-edit-stu-class]'); if (sc && TS.editStu) TS.editStu.classId = sc.value;
+  });
   $('main').addEventListener('click', e => {
+    const ec = e.target.closest('[data-edit-class]'); if (ec) { openEditClass(ec.dataset.editClass); return; }
+    const cs = e.target.closest('[data-save-class]'); if (cs) { saveClass(cs.dataset.saveClass); return; }
+    const cc = e.target.closest('[data-cancel-class]'); if (cc) { TS.editClass = null; TS.editClassMsg = null; renderClassManage(); return; }
+    const ed = e.target.closest('[data-edit-day]'); if (ed) { toggleEditDay(ed.dataset.editDay); return; }
+    const es = e.target.closest('[data-edit-stu]'); if (es) { openEditStu(es.dataset.editStu); return; }
+    const ss = e.target.closest('[data-save-stu]'); if (ss) { saveStudent(ss.dataset.saveStu); return; }
+    const sc = e.target.closest('[data-cancel-stu]'); if (sc) { TS.editStu = null; renderStudents(); return; }
     const dc = e.target.closest('[data-del-class]'); if (dc) { askDelClass(dc.dataset.delClass); return; }
     const dy = e.target.closest('[data-del-class-yes]'); if (dy) { delClass(dy.dataset.delClassYes); return; }
     const dn = e.target.closest('[data-del-class-no]'); if (dn) { TS.delClassId = ''; renderClassManage(); return; }
