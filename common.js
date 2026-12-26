@@ -92,8 +92,25 @@ window.SR = (function () {
      onConflict 예: 'name,class_id' (unique 제약 컬럼을 콤마로) */
   const insertIgnore = (table, row, onConflict) => rest(table + '?select=*' + (onConflict ? '&on_conflict=' + eq(onConflict) : ''), { method: 'POST', body: row, headers: { Prefer: 'resolution=ignore-duplicates,return=representation' } }).then(r => r && r[0] || null);
   const update = (table, id, patch) => rest(table + '?id=eq.' + eq(id) + '&select=*', { method: 'PATCH', body: patch, headers: { Prefer: 'return=representation' } }).then(r => r && r[0]);
+  /* query 예: 'name=eq.김지아' — 조건에 맞는 모든 행을 한 번에 고칩니다. 수정된 행 배열을 돌려줍니다. */
+  const updateBy = (table, query, patch) => rest(table + '?' + query + '&select=*', { method: 'PATCH', body: patch, headers: { Prefer: 'return=representation' } }).then(r => r || []);
   const remove = (table, id) => rest(table + '?id=eq.' + eq(id), { method: 'DELETE' });
   const removeBy = (table, query) => rest(table + '?' + query, { method: 'DELETE' });
+
+  /* ---------- 학생 4자리 PIN 해시 ----------
+     평문 PIN 은 DB·네트워크에 남기지 않고 SHA-256(name + '|' + pin) 해시만 저장합니다.
+     Web Crypto(https/localhost)에서만 동작하며, 결과는 소문자 hex 64자리입니다. */
+  function hexOf(buf) {
+    return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+  }
+  async function hashPin(name, pin) {
+    const text = String(name == null ? '' : name).trim() + '|' + String(pin == null ? '' : pin).trim();
+    if (!(window.crypto && window.crypto.subtle && window.crypto.subtle.digest)) {
+      throw new Error('이 브라우저에서는 PIN 보안 기능을 쓸 수 없어요. 최신 브라우저로 열어 주세요.');
+    }
+    const buf = await window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+    return hexOf(buf);
+  }
 
   /* ---------- 전체 데이터 일괄 조회 ---------- */
   async function loadAll() {
@@ -143,7 +160,8 @@ window.SR = (function () {
 
   return {
     SB_URL, TABLES, TEACHER_PHONE, TEACHER_PHONE_SHOW, TEACHER_PIN, WEEK, st,
-    init: pickKey, list, insert, insertIgnore, update, remove, removeBy, loadAll, watch, conn, store,
+    init: pickKey, list, insert, insertIgnore, update, updateBy, remove, removeBy, loadAll, watch, conn, store,
+    hashPin, hexOf,
     esc, uid, nowISO, pad2, eq, fmtTime, fmtMin, todayKey, dayKey, lastError: () => st.lastErr
   };
 })();

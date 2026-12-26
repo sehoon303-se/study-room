@@ -1,5 +1,6 @@
--- study-room · 수학공부방 3종 웹앱 스키마 v1 (sr_ 접두사만 추가, 재실행 안전)
+-- study-room · 수학공부방 3종 웹앱 스키마 v1.1 (sr_ 접두사만 추가, 재실행 안전)
 -- 학생·학부모 전화번호 컬럼 없음(이름·소속 반만 저장)
+-- v1.1: sr_students.pin_hash — 학생 4자리 PIN 의 SHA-256(name|pin) 해시 (평문 PIN 저장 안 함, null이면 첫 접속 시 학생이 설정)
 create extension if not exists pgcrypto;
 
 create table if not exists public.sr_classes (
@@ -11,8 +12,11 @@ create table if not exists public.sr_classes (
 create table if not exists public.sr_students (
   id uuid primary key default gen_random_uuid(), name text not null,
   class_id text not null references public.sr_classes(id) on delete cascade,
+  pin_hash text,
   created_at timestamptz not null default now(), unique (name, class_id)
 );
+-- 이미 만들어진 테이블에도 pin_hash 컬럼을 더한다 (재실행 안전)
+alter table public.sr_students add column if not exists pin_hash text;
 
 create table if not exists public.sr_homeworks (
   id uuid primary key default gen_random_uuid(),

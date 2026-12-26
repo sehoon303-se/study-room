@@ -150,8 +150,11 @@ a { color: inherit; text-decoration: none; }
 .notice .b { font-size: 15.5px; white-space: pre-wrap; word-break: break-word; }
 
 /* 선생님 목록 */
-.stu-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 0; }
+.stu-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 0; flex-wrap: wrap; }
 .stu-row .nm { font-size: 16.5px; font-weight: 700; }
+.stu-row .pin-tools { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-left: auto; }
+.mini { min-height: 44px; padding: 0 12px; border-radius: 12px; background: var(--accent-bg); color: var(--accent-dk); font-weight: 700; font-size: 14px; white-space: nowrap; }
+.mini:active { background: #D6E8FF; }
 .del { min-height: 44px; padding: 0 12px; border-radius: 12px; background: var(--danger-bg); color: var(--danger); font-weight: 700; font-size: 14px; }
 .status-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .who-chip { font-size: 13.5px; font-weight: 700; padding: 4px 10px; border-radius: 999px; background: var(--bg); color: var(--mute); }
@@ -170,6 +173,9 @@ table.time td.num { text-align: right; font-family: var(--mono); font-weight: 70
 .gate .hello { font-size: 28px; font-weight: 800; letter-spacing: -.03em; margin: 0; }
 .gate .sub { font-size: 15.5px; color: var(--mute); margin: 0; }
 .pin { font: 800 28px var(--mono); letter-spacing: .3em; text-align: center; }
+.pin-pair { display: flex; gap: 10px; align-items: flex-end; }
+.pin-pair .fld { flex: 1; min-width: 0; }
+.pin-pair .pin { text-indent: .3em; }
 
 @media (min-width: 520px) {
   .app { margin-top: 16px; margin-bottom: 16px; min-height: calc(100dvh - 32px); border-radius: 28px; overflow: hidden; }

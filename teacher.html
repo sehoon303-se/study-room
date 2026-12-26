@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#FFFFFF">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23191F28'/%3E%3Ctext x='32' y='45' font-size='34' text-anchor='middle' fill='%23fff' font-family='Arial' font-weight='bold'%3E%CF%80%3C/text%3E%3C/svg%3E">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-<link rel="stylesheet" href="style.css?v=20261226b">
+<link rel="stylesheet" href="style.css?v=20261226c">
 <title>수학공부방 클래스 · 선생님</title>
 </head>
 <body>
@@ -164,7 +164,7 @@
   </section>
 </div>
 
-<script src="common.js?v=20261226b"></script>
+<script src="common.js?v=20261226c"></script>
 <script>
 (function () {
   const $ = id => document.getElementById(id);
@@ -249,8 +249,14 @@
     const d = TS.data, cid = TS.classId;
     const stu = d.students.filter(s => s.class_id === cid).sort((a, b) => a.name.localeCompare(b.name, 'ko'));
     $('stu-count').textContent = (cname(d, cid) || '') + ' · ' + stu.length + '명';
+    /* PIN 설정 여부는 이름 기준 — 같은 이름의 반 행 중 하나라도 pin_hash 가 있으면 설정됨 */
+    const pinByName = {};
+    d.students.forEach(s => { if (s.pin_hash) pinByName[s.name] = true; });
+    const pinTools = n => pinByName[n]
+      ? '<span class="pin-tools"><span class="badge ok">PIN 설정됨</span><button class="mini" data-reset-pin="' + esc(n) + '">PIN 초기화</button></span>'
+      : '<span class="pin-tools"><span class="badge">미설정</span></span>';
     $('stu-list').innerHTML = stu.length ? stu.map(s =>
-      '<div class="stu-row"><span class="nm">' + esc(s.name) + '</span><button class="del" data-del-stu="' + esc(s.id) + '">삭제</button></div>'
+      '<div class="stu-row"><span class="nm">' + esc(s.name) + '</span>' + pinTools(s.name) + '<button class="del" data-del-stu="' + esc(s.id) + '">삭제</button></div>'
     ).join('') : '<div class="muted small">이 반에 등록된 학생이 없어요.</div>';
 
     const byName = {};
@@ -258,8 +264,18 @@
     const names = Object.keys(byName).sort((a, b) => a.localeCompare(b, 'ko'));
     $('all-stu-count').textContent = names.length + '명';
     $('all-stu').innerHTML = names.map(n =>
-      '<div class="stu-row"><span class="nm">' + esc(n) + '</span><span class="small muted">' + esc(byName[n].join(' · ')) + '</span></div>'
+      '<div class="stu-row"><span class="nm">' + esc(n) + '</span><span class="small muted grow">' + esc(byName[n].join(' · ')) + '</span>' + pinTools(n) + '</div>'
     ).join('') || '<div class="muted small">등록된 학생이 없어요.</div>';
+  }
+  async function resetPin(name) {
+    const m = $('stu-msg');
+    try {
+      /* 같은 이름의 모든 반 행 pin_hash 를 null 로 — 다음 접속 때 학생이 새 PIN 을 만든다 */
+      await SR.updateBy('sr_students', 'name=eq.' + SR.eq(name), { pin_hash: null });
+      m.textContent = '‘' + name + '’ 학생의 PIN을 초기화했어요. 다음 접속 때 새 PIN을 만들 수 있어요.';
+      m.className = 'msg';
+      await load();
+    } catch (e) { m.textContent = 'PIN을 초기화하지 못했어요: ' + (e.message || e); m.className = 'msg bad'; }
   }
   async function addStudent() {
     const name = $('new-stu-name').value.trim();
@@ -473,6 +489,7 @@
   $('nt-add').addEventListener('click', addNotice);
 
   $('main').addEventListener('click', e => {
+    const rp = e.target.closest('[data-reset-pin]'); if (rp) { resetPin(rp.dataset.resetPin); return; }
     const a = e.target.closest('[data-del-stu]'); if (a) { delStudent(a.dataset.delStu); return; }
     const b = e.target.closest('[data-del-hw]'); if (b) { delHw(b.dataset.delHw); return; }
     const c = e.target.closest('[data-del-rv]'); if (c) { delReview(c.dataset.delRv); return; }

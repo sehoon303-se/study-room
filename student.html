@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#FFFFFF">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%233182F6'/%3E%3Ctext x='32' y='45' font-size='34' text-anchor='middle' fill='%23fff' font-family='Arial' font-weight='bold'%3E%CF%80%3C/text%3E%3C/svg%3E">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-<link rel="stylesheet" href="style.css?v=20261226b">
+<link rel="stylesheet" href="style.css?v=20261226c">
 <title>수학공부방 클래스 · 학생</title>
 </head>
 <body>
@@ -20,22 +20,39 @@
     </div>
     <div>
       <p class="sub">학생 앱</p>
-      <h1 class="hello">이름으로<br>바로 입장</h1>
+      <h1 class="hello">이름·4자리 PIN으로<br>입장</h1>
     </div>
-    <div class="card">
+    <div class="card" id="gate-name">
       <label class="fld">내 이름
-        <input id="name-input" type="text" autocomplete="name" enterkeyhint="done" placeholder="예: 김지아" maxlength="20">
+        <input id="name-input" type="text" autocomplete="name" enterkeyhint="next" placeholder="예: 김지아" maxlength="20">
       </label>
-      <button id="enter-btn" class="btn block">입장하기</button>
+      <button id="enter-btn" class="btn block">다음</button>
       <div class="msg" id="gate-msg"></div>
       <div id="gate-suggest" class="chips"></div>
     </div>
     <div id="gate-pick" class="card" hidden>
       <h3>소속 반을 골라 주세요</h3>
-      <p class="muted small"><b id="pick-name"></b> 님은 아직 등록되어 있지 않아요. 다니는 반을 고르면 바로 가입돼요.</p>
+      <p class="muted small"><b id="pick-name"></b> 님은 아직 등록되어 있지 않아요. 다니는 반을 고르면 이어서 4자리 PIN을 만들 수 있어요.</p>
       <div class="chips" id="pick-chips"></div>
+      <div class="msg" id="pick-msg"></div>
+      <button id="pick-back" class="btn line block sm">이름 다시 입력</button>
     </div>
-    <p class="muted small">등록된 이름을 넣으면 소속 반으로 바로 들어가요. 전화번호는 저장하지 않아요.</p>
+    <div id="gate-pin" class="card" hidden>
+      <h3 id="pin-title">4자리 PIN</h3>
+      <p class="muted small" id="pin-desc"></p>
+      <div class="pin-pair">
+        <label class="fld"><span id="pin-label">4자리 PIN</span>
+          <input id="pin-input" class="pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" placeholder="••••">
+        </label>
+        <label class="fld" id="pin-confirm-fld">PIN 한 번 더
+          <input id="pin-confirm" class="pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" placeholder="••••">
+        </label>
+      </div>
+      <button id="pin-submit" class="btn block">입장하기</button>
+      <div class="msg" id="pin-msg"></div>
+      <button id="pin-back" class="btn line block sm">이름 다시 입력</button>
+    </div>
+    <p class="muted small">처음 입장할 때 나만의 4자리 PIN을 만들어요. PIN을 잊으면 선생님께 초기화를 요청하세요. 전화번호는 저장하지 않아요.</p>
   </section>
 
   <!-- ===== 앱 화면 ===== -->
@@ -141,7 +158,7 @@
   </section>
 </div>
 
-<script src="common.js?v=20261226b"></script>
+<script src="common.js?v=20261226c"></script>
 <script>
 (function () {
   const $ = id => document.getElementById(id);
@@ -165,26 +182,77 @@
       .sort((a, b) => (order[a] || 0) - (order[b] || 0));
   }
 
-  /* ================= 입장 ================= */
+  /* ================= 입장 (이름 + 개인 4자리 PIN) ================= */
+  const G = { step: 'name', mode: '', name: '', rows: [], newClassId: '' };
+  let pinBusy = false;
+
   function gateMsg(t, bad) { const m = $('gate-msg'); m.textContent = t || ''; m.className = 'msg' + (bad ? ' bad' : ''); }
+  function pinMsg(t, bad) { const m = $('pin-msg'); m.textContent = t || ''; m.className = 'msg' + (bad ? ' bad' : ''); }
+  function normName(v) { return String(v == null ? '' : v).replace(/\s+/g, ''); }
+  function clearPinInputs() { $('pin-input').value = ''; $('pin-confirm').value = ''; pinMsg(''); }
+
+  function gateStep(step) {
+    G.step = step;
+    $('gate-name').hidden = (step !== 'name');
+    $('gate-pick').hidden = (step !== 'pick');
+    $('gate-pin').hidden = (step !== 'pin');
+  }
+
+  /* 이름이 이미 있고 pin_hash 가 이미 설정된 학생 → PIN 입력 */
+  function openPinVerify(name, rows) {
+    G.mode = 'verify'; G.name = name; G.rows = rows; G.newClassId = '';
+    clearPinInputs();
+    $('pin-title').textContent = name + ' 님, PIN을 입력해 주세요';
+    $('pin-desc').textContent = '등록된 이름이에요. 내 4자리 PIN을 입력하면 바로 입장해요.';
+    $('pin-label').textContent = '4자리 PIN';
+    $('pin-confirm-fld').hidden = true;
+    $('pin-submit').textContent = '입장하기';
+    gateStep('pin');
+    $('pin-input').focus();
+  }
+
+  /* 처음 입장하는 학생(기존 명단 pin_hash=null 또는 미등록 신규) → PIN 만들기 */
+  function openPinSet(name, rows, newClassId) {
+    G.mode = 'set'; G.name = name; G.rows = rows || []; G.newClassId = newClassId || '';
+    clearPinInputs();
+    $('pin-title').textContent = name + ' 님, ' + (newClassId ? '환영해요!' : '처음이시네요!');
+    $('pin-desc').textContent = newClassId
+      ? '가입을 마치려면 앞으로 이름과 함께 쓸 4자리 숫자 PIN을 만들어 주세요.'
+      : '이름은 이미 명단에 있어요. 앞으로 이름과 함께 쓸 나만의 4자리 숫자 PIN을 만들어 주세요.';
+    $('pin-label').textContent = '새 4자리 PIN';
+    $('pin-confirm-fld').hidden = false;
+    $('pin-submit').textContent = 'PIN 만들고 입장하기';
+    gateStep('pin');
+    $('pin-input').focus();
+  }
+
+  function backToName() {
+    clearPinInputs();
+    G.mode = ''; G.name = ''; G.rows = []; G.newClassId = '';
+    gateStep('name');
+    gateMsg('');
+    $('gate-suggest').innerHTML = '';
+    $('pick-msg').textContent = '';
+    $('name-input').focus();
+  }
 
   async function enterByName(rawName) {
-    const name = String(rawName == null ? $('name-input').value : rawName).trim().replace(/\s+/g, ' ');
+    const name = normName(rawName == null ? $('name-input').value : rawName);
     if (!name) { gateMsg('이름을 입력해 주세요.', true); return; }
     gateMsg('확인 중…');
     $('gate-suggest').innerHTML = '';
+    $('name-input').value = name;
     let d;
     try { d = await SR.loadAll(); } catch (e) { gateMsg('연결에 실패했어요. 잠시 뒤 다시 해 주세요.', true); return; }
     S.data = d;
     const rows = d.students.filter(s => s.name === name);
     if (rows.length) {
-      const saved = SR.store.get('sr_student', null);
-      const prefer = saved && saved.name === name ? saved.classId : null;
-      const cid = rows.some(r => r.class_id === prefer) ? prefer : rows[0].class_id;
-      startSession(name, cid);
+      gateMsg('');
+      const hasPin = rows.some(r => !!r.pin_hash);
+      if (hasPin) openPinVerify(name, rows); else openPinSet(name, rows);
       return;
     }
-    /* 비슷한 이름 찾기 (오타 도움) */
+    /* 비슷한 이름 찾기 (오타 도움) — 눌러도 바로 입장하지 않고 PIN 확인/설정 단계를 거쳐요 */
     const allNames = Array.from(new Set(d.students.map(s => s.name)));
     const near = allNames.filter(n => n !== name && (n.indexOf(name) >= 0 || name.indexOf(n) >= 0));
     if (near.length) {
@@ -193,24 +261,76 @@
       gateMsg('비슷한 이름이 있어요. 맞는 이름을 눌러 주세요.', true);
       return;
     }
-    /* 미등록 → 반 선택 */
+    /* 미등록 → 반 선택 → PIN 만들기 → 가입 */
+    gateMsg('');
     S.pendingName = name;
     $('pick-name').textContent = name;
+    $('pick-msg').textContent = '등록된 이름이 없어요. 소속 반을 골라 주세요.';
     $('pick-chips').innerHTML = d.classes.slice().sort((a, b) => (a.sort || 0) - (b.sort || 0))
       .map(c => '<button class="chip" data-pick="' + esc(c.id) + '">' + esc(c.name) + '</button>').join('');
-    $('gate-pick').hidden = false;
-    gateMsg('등록된 이름이 없어요. 소속 반을 골라 주세요.', false);
+    gateStep('pick');
   }
 
-  async function joinClass(classId) {
+  /* 미등록 신규 학생: 반을 고른 뒤 PIN 설정 단계로 */
+  function pickClass(classId) {
     const name = S.pendingName;
     if (!name) return;
-    gateMsg('가입 중…');
-    try {
-      await SR.insertIgnore('sr_students', { name: name, class_id: classId }, 'name,class_id');
-    } catch (e) { gateMsg('가입에 실패했어요: ' + (e.message || e), true); return; }
-    gateMsg('');
+    $('pick-msg').textContent = '';
+    openPinSet(name, [], classId);
+  }
+
+  function preferredClass(name, rows) {
+    const saved = SR.store.get('sr_student', null);
+    const prefer = saved && saved.name === name ? saved.classId : null;
+    return rows.some(r => r.class_id === prefer) ? prefer : rows[0].class_id;
+  }
+
+  function finishPinLogin(name, classId) {
+    pinMsg('');
+    G.mode = ''; G.name = ''; G.rows = []; G.newClassId = '';
     startSession(name, classId);
+  }
+
+  async function pinSubmit() {
+    if (pinBusy || G.step !== 'pin' || !G.name) return;
+    const pin = $('pin-input').value.trim();
+    if (!/^\d{4}$/.test(pin)) { pinMsg('4자리 숫자 PIN을 입력해 주세요.', true); $('pin-input').focus(); return; }
+    if (G.mode === 'set') {
+      const again = $('pin-confirm').value.trim();
+      if (!/^\d{4}$/.test(again)) { pinMsg('확인칸에도 4자리 숫자 PIN을 한 번 더 입력해 주세요.', true); $('pin-confirm').focus(); return; }
+      if (pin !== again) { pinMsg('두 번 입력한 PIN이 서로 달라요. 다시 한 번 확인해 주세요.', true); $('pin-confirm').value = ''; $('pin-confirm').focus(); return; }
+    }
+    pinBusy = true; $('pin-submit').disabled = true;
+    pinMsg(G.mode === 'set' ? 'PIN을 저장하는 중…' : '확인 중…');
+    try {
+      const hash = await SR.hashPin(G.name, pin);
+      if (G.mode === 'set') {
+        if (G.newClassId) {
+          /* 미등록 신규 학생: 이름 + 반 + PIN 해시를 한 행으로 저장 */
+          const row = await SR.insertIgnore('sr_students', { name: G.name, class_id: G.newClassId, pin_hash: hash }, 'name,class_id');
+          if (!row) await SR.updateBy('sr_students', 'name=eq.' + SR.eq(G.name), { pin_hash: hash });
+          finishPinLogin(G.name, G.newClassId);
+        } else {
+          /* 기존 명단 학생 첫 접속: 같은 이름의 모든 반 행에 pin_hash 일괄 저장 */
+          const updated = await SR.updateBy('sr_students', 'name=eq.' + SR.eq(G.name), { pin_hash: hash });
+          if (!updated.length) throw new Error('명단에서 이름을 찾지 못했어요.');
+          finishPinLogin(G.name, preferredClass(G.name, G.rows));
+        }
+      } else {
+        const hashes = G.rows.map(r => r.pin_hash).filter(Boolean);
+        if (hashes.indexOf(hash) < 0) {
+          pinMsg('PIN이 맞지 않아요. 잊으셨다면 선생님께 초기화를 요청하세요.', true);
+          $('pin-input').value = '';
+          $('pin-input').focus();
+          return;
+        }
+        finishPinLogin(G.name, preferredClass(G.name, G.rows));
+      }
+    } catch (e) {
+      pinMsg((G.mode === 'set' ? 'PIN을 저장하지 못했어요: ' : '확인하지 못했어요: ') + ((e && e.message) || e), true);
+    } finally {
+      pinBusy = false; $('pin-submit').disabled = false;
+    }
   }
 
   function startSession(name, classId) {
@@ -224,13 +344,15 @@
 
   function logout() {
     SR.store.del('sr_student');
-    S.name = ''; S.classId = ''; S.data = null; S.sig = '';
+    S.name = ''; S.classId = ''; S.data = null; S.sig = ''; S.pendingName = '';
     $('app').hidden = true;
     $('gate').hidden = false;
     $('name-input').value = '';
     gateMsg('');
-    $('gate-pick').hidden = true;
     $('gate-suggest').innerHTML = '';
+    clearPinInputs();
+    G.mode = ''; G.name = ''; G.rows = []; G.newClassId = '';
+    gateStep('name');
   }
 
   /* ================= 데이터·렌더 ================= */
@@ -478,7 +600,20 @@
   });
   $('pick-chips').addEventListener('click', e => {
     const b = e.target.closest('[data-pick]'); if (!b) return;
-    joinClass(b.dataset.pick);
+    pickClass(b.dataset.pick);
+  });
+  $('pick-back').addEventListener('click', backToName);
+  $('pin-back').addEventListener('click', backToName);
+  $('pin-submit').addEventListener('click', pinSubmit);
+  $('pin-input').addEventListener('keydown', e => { if (e.key === 'Enter') pinSubmit(); });
+  $('pin-confirm').addEventListener('keydown', e => { if (e.key === 'Enter') pinSubmit(); });
+  /* PIN 칸에는 숫자만, 최대 4자리 */
+  ['pin-input', 'pin-confirm'].forEach(id => {
+    $(id).addEventListener('input', () => {
+      const el = $(id);
+      const v = el.value.replace(/\D/g, '').slice(0, 4);
+      if (v !== el.value) el.value = v;
+    });
   });
   $('logout-btn').addEventListener('click', logout);
 

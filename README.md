@@ -12,21 +12,22 @@ GitHub Pages + Supabase(PostgREST polling 5초)로 동작하는 수학공부방�
 ## 개인정보 원칙
 - 공부방 상호·주소는 화면 어디에도 넣지 않습니다. 타이틀은 `수학공부방 클래스` / `수학공부방 플랫폼`.
 - 학생·학부모 전화번호 컬럼이 없습니다. 이름과 소속 반만 저장합니다.
+- 학생 비밀번호는 개인 4자리 PIN이며, 서버에는 `SHA-256(이름|PIN)` 해시(`sr_students.pin_hash`)만 저장합니다. 평문 PIN은 저장되지 않습니다.
 - 선생님 연락처(`010-8858-0399`)만 학생 화면의 `선생님께 연락하기`(tel/sms)에 연결합니다.
 
 ## 파일
 | 파일 | 설명 |
 |---|---|
 | `index.html` | 플랫폼 허브 — 학생/선생님 앱 진입, 오늘 수업·반별 숙제·복습·공지 요약 |
-| `student.html` | 학생 앱 — 이름 자동 입장(미등록은 반 선택 가입), 숙제·일정 체크, 어제 복습(정답·풀이 토글), 집중 타이머(25·50·10·직접), 질문·지각/결석·메시지 톡, 선생님께 전화/문자 |
-| `teacher.html` | 선생님 앱 — PIN 1212 / 원터치 입장, 학생·반 관리, 숙제·일정 등록·삭제 및 학생별 완료 현황, 수업 복습 등록 및 복습 완료 현황, 학생별 학습시간 집계, 공지 등록 및 학생 메시지 답글·확인 |
-| `common.js` | Supabase REST fetch, 자동 polling(5초), 오류 진단 `window.__SR_ERRORS`, `esc()` |
+| `student.html` | 학생 앱 — 이름 + 개인 4자리 PIN 입장(명단에 있으면 첫 접속 때 PIN 설정, 미등록은 반 선택 후 PIN 설정·가입), 숙제·일정 체크, 어제 복습(정답·풀이 토글), 집중 타이머(25·50·10·직접), 질문·지각/결석·메시지 톡, 선생님께 전화/문자 |
+| `teacher.html` | 선생님 앱 — PIN 1212 / 원터치 입장, 학생·반 관리(학생별 `PIN 설정됨`/`미설정` 배지·`PIN 초기화`), 숙제·일정 등록·삭제 및 학생별 완료 현황, 수업 복습 등록 및 복습 완료 현황, 학생별 학습시간 집계, 공지 등록 및 학생 메시지 답글·확인 |
+| `common.js` | Supabase REST fetch, 자동 polling(5초), 4자리 PIN 해시 `hashPin(name, pin)`(Web Crypto SHA-256), 오류 진단 `window.__SR_ERRORS`, `esc()` |
 | `style.css` | 모던 화이트(#FFFFFF·#F6F7F9·#191F28) + 블루 포인트, 모바일 퍼스트, 44px 이상 터치 영역 |
 | `schema.sql` | Supabase SQL Editor 에서 1회 실행하는 스키마·RLS·Realtime·초기 시드 |
 
 ## Supabase 테이블 (`sr_` 접두사)
 - `sr_classes` — 반 (id, name, schedule, sort)
-- `sr_students` — 학생 (name, class_id) · `unique(name, class_id)` · 두 반 소속이면 두 줄
+- `sr_students` — 학생 (name, class_id, pin_hash) · `unique(name, class_id)` · 두 반 소속이면 두 줄 · `pin_hash`는 `SHA-256(이름|PIN)` hex, null이면 첫 접속 때 학생이 4자리 PIN을 만들어 같은 이름의 모든 반 행에 일괄 저장(선생님 앱의 `PIN 초기화`는 이 값을 null로 되돌림)
 - `sr_homeworks` — 숙제·일정 (class_id, kind: homework|event, title, detail, due)
 - `sr_hw_checks` — 숙제 완료 체크 (hw_id, student_name) · `unique(hw_id, student_name)`
 - `sr_reviews` — 어제 수업 복습 (class_id, unit, summary, quiz: jsonb `[{q,a,s}]`)
