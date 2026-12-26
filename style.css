@@ -155,6 +155,15 @@ a { color: inherit; text-decoration: none; }
 .notice .t { font-weight: 800; font-size: 15.5px; color: #8A5A00; }
 .notice .b { font-size: 15.5px; white-space: pre-wrap; word-break: break-word; }
 
+/* 반별 숙제·공지 현황 카드 */
+.hwsum { display: flex; flex-direction: column; gap: 8px; }
+.hwsum-card { display: flex; flex-direction: column; gap: 4px; align-items: stretch; text-align: left; padding: 10px 12px; border-radius: 14px; border: 1.5px solid var(--line); background: #fff; font-weight: 600; color: var(--ink); }
+.hwsum-card:active { background: var(--bg); }
+.hwsum-card.on { border-color: var(--accent); background: var(--accent-bg); }
+.hwsum-card .ttl { font-size: 15px; font-weight: 800; }
+.hwsum-card .hwsum-prev { display: block; color: var(--mute); line-height: 1.45; word-break: break-word; }
+.hwsum-note { padding: 0 4px; }
+
 /* 선생님 목록 */
 .stu-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 0; flex-wrap: wrap; }
 .stu-row .nm { font-size: 16.5px; font-weight: 700; }
