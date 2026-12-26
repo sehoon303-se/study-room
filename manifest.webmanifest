@@ -1,0 +1,16 @@
+{
+  "name": "작심4일 수학공부방",
+  "short_name": "수학공부방",
+  "description": "숙제·어제 복습 자료·집중 타이머·질문 — 작심4일 수학공부방 학생 앱",
+  "lang": "ko",
+  "start_url": "student.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#FFFFFF",
+  "theme_color": "#3182F6",
+  "icons": [
+    { "src": "assets/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

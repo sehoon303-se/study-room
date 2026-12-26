@@ -3,10 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#FFFFFF">
+<meta name="theme-color" content="#3182F6">
 <link rel="icon" type="image/png" href="assets/logo.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="assets/icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="수학공부방">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-<link rel="stylesheet" href="style.css?v=20261226g">
+<link rel="stylesheet" href="style.css?v=20261226h">
 <title>작심4일 수학공부방 · 학생</title>
 </head>
 <body>
@@ -85,6 +91,14 @@
 
       <!-- 어제 수업 복습 -->
       <div id="panel-rev" class="panel" hidden>
+        <div class="card tight" id="push-card">
+          <div class="row">
+            <h3 class="grow">📲 폰 알림</h3>
+            <button class="btn sm soft" id="push-btn" type="button">폰 알림 켜기</button>
+          </div>
+          <div class="muted small" id="push-stat">새 복습 자료·숙제·공지가 올라오거나 수업 30분 전이면 이 폰으로 알려 드려요.</div>
+          <div class="msg" id="push-msg"></div>
+        </div>
         <div class="sec-t">어제 수업 복습 <span id="rev-count"></span></div>
         <div id="rev-list"></div>
       </div>
@@ -158,7 +172,7 @@
   </section>
 </div>
 
-<script src="common.js?v=20261226g"></script>
+<script src="common.js?v=20261226h"></script>
 <script>
 (function () {
   const $ = id => document.getElementById(id);
@@ -338,8 +352,10 @@
     SR.store.set('sr_student', { name: name, classId: classId });
     $('gate').hidden = true;
     $('app').hidden = false;
-    showTab('hw');
+    const q = new URLSearchParams(location.search).get('tab');
+    showTab((q === 'rev' || q === 'hw' || q === 'focus' || q === 'talk') ? q : 'hw');
     refresh(true);
+    initPush();
   }
 
   function logout() {
@@ -489,6 +505,78 @@
       else await SR.insertIgnore('sr_rev_checks', { review_id: reviewId, student_name: S.name }, 'review_id,student_name');
       await refresh();
     } catch (e) { alert('저장하지 못했어요: ' + (e.message || e)); }
+  }
+
+  /* ================= 폰 알림 (웹 푸시 · PWA) ================= */
+  const PUSH = { sub: null, busy: false, ready: false };
+  function pushSupported() { return ('serviceWorker' in navigator) && ('PushManager' in window) && ('Notification' in window); }
+  function isIOS() { return /iphone|ipad|ipod/i.test(navigator.userAgent || '') || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); }
+  function isStandalone() { return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true; }
+  function pushMsg(t, bad) { const m = $('push-msg'); if (!m) return; m.textContent = t || ''; m.className = 'msg' + (bad ? ' bad' : ''); }
+
+  function renderPush() {
+    const b = $('push-btn'), st = $('push-stat');
+    if (!b || !st) return;
+    if (!pushSupported()) {
+      b.hidden = true;
+      st.textContent = isIOS() ? 'iPhone은 사파리 공유 버튼 → ‘홈 화면에 추가’로 설치한 뒤, 그 앱에서 알림을 켤 수 있어요.' : '이 브라우저에서는 폰 알림을 쓸 수 없어요. 크롬이나 삼성 인터넷으로 열어 주세요.';
+      return;
+    }
+    if (isIOS() && !isStandalone()) st.textContent = 'iPhone은 공유 버튼 → ‘홈 화면에 추가’로 설치한 뒤, 홈 화면의 앱을 열어 알림을 켜 주세요.';
+    if (PUSH.sub) {
+      b.hidden = false; b.textContent = '폰 알림 끄기'; b.className = 'btn sm line';
+      if (Notification.permission === 'granted') st.textContent = '폰 알림이 켜져 있어요. 새 복습 자료·숙제·공지와 수업 30분 전 알림이 이 폰으로 와요.';
+    } else {
+      b.hidden = false; b.textContent = '폰 알림 켜기'; b.className = 'btn sm soft';
+      if (Notification.permission === 'denied') st.textContent = '알림이 차단돼 있어요. 브라우저의 이 사이트 정보 → 알림에서 ‘허용’으로 바꿔 주세요.';
+      else if (!(isIOS() && !isStandalone())) st.textContent = '새 복습 자료·숙제·공지가 올라오거나 수업 30분 전이면 이 폰으로 알려 드려요.';
+    }
+  }
+
+  async function initPush() {
+    if (!('serviceWorker' in navigator)) { renderPush(); return; }
+    try {
+      const reg = await navigator.serviceWorker.register('sw.js');
+      PUSH.ready = true;
+      if ('PushManager' in window) { try { PUSH.sub = await reg.pushManager.getSubscription(); } catch (e) { PUSH.sub = null; } }
+    } catch (e) { PUSH.ready = false; }
+    renderPush();
+  }
+
+  async function savePushSub(sub) {
+    const j = sub.toJSON();
+    /* 같은 기기(엔드포인트)에 다른 이름으로 저장돼 있던 구독 행은 지워 — 이 기기는 지금 학생 알림만 받게 */
+    await SR.removeBy('sr_push_subs', 'endpoint=eq.' + SR.eq(j.endpoint));
+    await SR.insert('sr_push_subs', { student_name: S.name, class_id: S.classId, endpoint: j.endpoint, subscription: j });
+  }
+
+  async function togglePush() {
+    if (PUSH.busy) return;
+    if (!pushSupported()) { renderPush(); return; }
+    PUSH.busy = true; $('push-btn').disabled = true;
+    try {
+      if (PUSH.sub) {
+        const ep = PUSH.sub.endpoint;
+        try { await PUSH.sub.unsubscribe(); } catch (e) { }
+        PUSH.sub = null;
+        try { await SR.removeBy('sr_push_subs', 'endpoint=eq.' + SR.eq(ep)); } catch (e) { }
+        pushMsg('폰 알림을 껐어요.', false);
+      } else {
+        const perm = await Notification.requestPermission();
+        if (perm !== 'granted') { pushMsg(perm === 'denied' ? '알림이 차단됐어요. 브라우저 설정에서 이 사이트 알림을 허용으로 바꿔 주세요.' : '알림을 허용해야 폰으로 알림을 보낼 수 있어요.', true); renderPush(); return; }
+        pushMsg('알림을 준비하는 중…', false);
+        const reg = await navigator.serviceWorker.ready;
+        const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: SR.b64ToU8(SR.VAPID_PUBLIC_KEY) });
+        PUSH.sub = sub;
+        await savePushSub(sub);
+        pushMsg('폰 알림을 켰어요! 새 복습 자료·숙제·공지와 수업 30분 전에 알림이 와요.', false);
+      }
+    } catch (e) {
+      pushMsg('알림 설정을 바꾸지 못했어요: ' + (e && e.message ? e.message : e), true);
+    } finally {
+      PUSH.busy = false; $('push-btn').disabled = false;
+      renderPush();
+    }
   }
 
   /* ================= 탭 ================= */
@@ -671,11 +759,13 @@
       await refresh();
     } catch (e) { m.textContent = '보내지 못했어요: ' + (e.message || e); m.className = 'msg bad'; }
   }
+  $('push-btn').addEventListener('click', togglePush);
   $('talk-send').addEventListener('click', sendTalk);
 
   /* ================= 시작 ================= */
   async function boot() {
     tRender();
+    initPush();
     const saved = SR.store.get('sr_student', null);
     if (saved && saved.name) {
       try {

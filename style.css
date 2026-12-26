@@ -217,3 +217,5 @@ table.time td.num { text-align: right; font-family: var(--mono); font-weight: 70
 .rv-picked { display: flex; flex-direction: column; gap: 6px; }
 .rv-pick { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 12px; background: #FAFBFC; }
 .fld input[type="file"] { padding: 8px; background: #fff; font-size: 14px; }
+.hwsum-prev b.oktxt { color: var(--ok); }
+.hwsum-prev .small { color: var(--mute); }

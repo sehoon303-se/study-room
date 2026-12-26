@@ -21,6 +21,8 @@ window.SR = (function () {
   const TEACHER_PHONE = '+821088580399';
   const TEACHER_PHONE_SHOW = '010-8858-0399';
   const TEACHER_PIN = '1212';
+  /* 웹 푸시 VAPID 공개키 (비밀키는 앱에 넣지 않고 작업 공간 scripts/study-room-push/vapid.json 에만 둔다) */
+  const VAPID_PUBLIC_KEY = 'BGx8_CRcadRnjV26wPAdCD72YAmntKj8g29mLCfhhOFW0EyD3WVekayyvGM03s9AZ8Ujyza6q_5okXAxJMhdfwU';
   const WEEK = ['일', '월', '화', '수', '목', '금', '토'];
   const st = { key: null, lastOk: 0, lastErr: '' };
 
@@ -30,6 +32,13 @@ window.SR = (function () {
   const nowISO = () => new Date().toISOString();
   const pad2 = n => String(n).padStart(2, '0');
   const eq = v => encodeURIComponent(String(v));
+  /* base64url 문자열 → Uint8Array (pushManager.subscribe 의 applicationServerKey 용) */
+  function b64ToU8(s) {
+    const b = atob(String(s).replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((String(s).length + 3) % 4));
+    const out = new Uint8Array(b.length);
+    for (let i = 0; i < b.length; i++) out[i] = b.charCodeAt(i);
+    return out;
+  }
 
   function fmtTime(iso) {
     if (!iso) return '';
@@ -255,7 +264,7 @@ window.SR = (function () {
   };
 
   return {
-    SB_URL, TABLES, TEACHER_PHONE, TEACHER_PHONE_SHOW, TEACHER_PIN, WEEK, st,
+    SB_URL, TABLES, TEACHER_PHONE, TEACHER_PHONE_SHOW, TEACHER_PIN, WEEK, st, VAPID_PUBLIC_KEY, b64ToU8,
     init: pickKey, list, insert, insertIgnore, update, updateBy, remove, removeBy, loadAll, watch, conn, store,
     hashPin, hexOf,
     REVIEW_BUCKET, MAX_FILE_BYTES, fileKind, fileOk, fmtSize, uploadFile, removeFile, publicUrl, filesOf, fileCardHtml,

@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#FFFFFF">
 <link rel="icon" type="image/png" href="assets/logo.png">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-<link rel="stylesheet" href="style.css?v=20261226g">
+<link rel="stylesheet" href="style.css?v=20261226h">
 <title>작심4일 수학공부방 · 선생님</title>
 </head>
 <body>
@@ -64,6 +64,10 @@
           </label>
           <label class="fld">수업 시간 · 요일 안내
             <input id="new-class-schedule" type="text" placeholder="예: 화·목 17:30" maxlength="40">
+          </label>
+          <label class="fld">수업 시작 시각 (폰 알림용)
+            <input id="new-class-time" type="time" step="300">
+            <span class="hint">수업 30분 전에 그 반 학생 폰으로 알림이 가요. 비워 두면 알림을 보내지 않아요.</span>
           </label>
           <div class="fld">수업 요일
             <div class="daychips" id="new-class-days"></div>
@@ -189,7 +193,7 @@
   </section>
 </div>
 
-<script src="common.js?v=20261226g"></script>
+<script src="common.js?v=20261226h"></script>
 <script>
 (function () {
   const $ = id => document.getElementById(id);
@@ -314,6 +318,7 @@
       const dl = daysOf(c);
       const body = '<div class="grow"><b>' + esc(c.name) + '</b>' +
         (c.schedule ? ' <span class="badge acc">' + esc(c.schedule) + '</span>' : '') +
+        (c.time ? ' <span class="badge ok">🔔 ' + esc(c.time) + ' 30분 전 알림</span>' : ' <span class="badge">🔔 알림 시각 없음</span>') +
         (dl.length ? ' <span class="badge">' + esc(dl.join('·')) + ' 요일</span>' : '') +
         '<div class="muted small">학생 ' + n + '명' + (hw ? ' · 숙제/일정 ' + hw + '건' : '') + (rv ? ' · 복습 ' + rv + '건' : '') + '</div></div>';
       if (TS.delClassId === c.id) {
@@ -331,6 +336,7 @@
           '<h3>✏️ 반 수정</h3>' +
           '<label class="fld">반 이름<input type="text" data-edit-class-name maxlength="30" placeholder="예: 중3 화목반" value="' + esc(ec.name) + '"></label>' +
           '<label class="fld">수업 시간 · 요일 안내<input type="text" data-edit-class-schedule maxlength="40" placeholder="예: 화·목 17:30" value="' + esc(ec.schedule) + '"></label>' +
+          '<label class="fld">수업 시작 시각 (폰 알림용)<input type="time" step="300" data-edit-class-time value="' + esc(ec.time || '') + '"></label>' +
           '<div class="fld">수업 요일<div class="daychips" data-edit-class-days>' + chips + '</div><span class="hint">여러 요일을 고를 수 있어요. 최소 1개는 골라야 해요.</span></div>' +
           '<div class="msg' + (em && em.bad ? ' bad' : '') + '" data-edit-class-msg>' + esc(em ? em.text : '') + '</div>' +
           '<div class="row"><button class="btn sm grow" data-save-class="' + esc(c.id) + '">저장</button><button class="btn sm line grow" data-cancel-class>취소</button></div>' +
@@ -345,7 +351,7 @@
     const d = TS.data; if (!d) return;
     const c = (d.classes || []).find(c => c.id === id); if (!c) return;
     TS.delClassId = '';
-    TS.editClass = { id: c.id, name: c.name || '', schedule: c.schedule || '', days: daysOf(c).slice() };
+    TS.editClass = { id: c.id, name: c.name || '', schedule: c.schedule || '', time: c.time || '', days: daysOf(c).slice() };
     TS.editClassMsg = null;
     renderClassManage();
     const el = document.querySelector('[data-edit-class-name]');
@@ -365,8 +371,10 @@
     const ec = TS.editClass; if (!ec || ec.id !== id) return;
     const nmEl = document.querySelector('[data-edit-class-name]');
     const scEl = document.querySelector('[data-edit-class-schedule]');
+    const tmEl = document.querySelector('[data-edit-class-time]');
     const name = String(nmEl ? nmEl.value : ec.name).trim();
     const schedule = String(scEl ? scEl.value : ec.schedule).trim();
+    const time = String(tmEl ? tmEl.value : (ec.time || '')).trim();
     const days = ec.days.slice();
     const fail = t => { TS.editClassMsg = { text: t, bad: true }; renderClassManage(); };
     if (!name) return fail('반 이름을 입력해 주세요.');
@@ -375,9 +383,9 @@
     const m = $('class-msg');
     const sched = schedule || (days.join('·') + ' 수업');
     try {
-      await SR.update('sr_classes', id, { name: name, schedule: sched, days: days });
+      await SR.update('sr_classes', id, { name: name, schedule: sched, days: days, time: time });
       TS.editClass = null; TS.editClassMsg = null;
-      m.textContent = '‘' + name + '’ 반 정보를 수정했어요. (' + sched + ' · ' + days.join('·') + ')'; m.className = 'msg';
+      m.textContent = '‘' + name + '’ 반 정보를 수정했어요. (' + sched + ' · ' + days.join('·') + (time ? ' · ' + time + ' 시작' : '') + ')'; m.className = 'msg';
       await load(true);
     } catch (e) { fail('반을 수정하지 못했어요: ' + (e.message || e)); }
   }
@@ -385,6 +393,7 @@
     const m = $('class-msg');
     const name = $('new-class-name').value.trim();
     const schedule = $('new-class-schedule').value.trim();
+    const time = $('new-class-time').value.trim();
     const days = TS.newDays.slice();
     if (!name) { m.textContent = '반 이름을 입력해 주세요.'; m.className = 'msg bad'; return; }
     if (!days.length) { m.textContent = '수업 요일을 하나 이상 골라 주세요.'; m.className = 'msg bad'; return; }
@@ -397,16 +406,17 @@
       name: name,
       schedule: schedule || (days.join('·') + ' 수업'),
       days: days,
+      time: time,
       memo: '',
       sort: cls.reduce((a, c) => Math.max(a, Number(c.sort) || 0), 0) + 1,
       active: true
     };
     try {
       await SR.insert('sr_classes', row);
-      $('new-class-name').value = ''; $('new-class-schedule').value = '';
+      $('new-class-name').value = ''; $('new-class-schedule').value = ''; $('new-class-time').value = '';
       TS.newDays = []; renderDayChips();
       TS.classId = row.id; TS.delClassId = '';
-      m.textContent = '‘' + row.name + '’ 반을 추가했어요. (' + row.schedule + ' · ' + days.join('·') + ')'; m.className = 'msg';
+      m.textContent = '‘' + row.name + '’ 반을 추가했어요. (' + row.schedule + ' · ' + days.join('·') + (time ? ' · ' + time + ' 시작' : '') + ')'; m.className = 'msg';
       await load();
     } catch (e) { m.textContent = '반을 추가하지 못했어요: ' + (e.message || e); m.className = 'msg bad'; }
   }
@@ -608,7 +618,15 @@
     $('hw-summary').innerHTML = cls.length ? cls.map(c => {
       const ch = d.homeworks.filter(h => h.class_id === c.id && h.kind === 'homework');
       const ce = d.homeworks.filter(h => h.class_id === c.id && h.kind === 'event');
-      const prev = ch.slice(0, 2).map(h => '· ' + esc(h.title)).join('<br>') + (ch.length > 2 ? '<br>외 ' + (ch.length - 2) + '건 더' : '');
+      const names = d.students.filter(s => s.class_id === c.id).map(s => s.name);
+      const prev = ch.slice(0, 2).map(h => {
+        const done = d.hwChecks.filter(k => k.hw_id === h.id).map(k => k.student_name).filter(n => names.indexOf(n) >= 0);
+        const doneN = names.filter(n => done.indexOf(n) >= 0), miss = names.filter(n => done.indexOf(n) < 0);
+        const stat = !names.length ? '' : (doneN.length >= names.length
+          ? ' <b class="oktxt">· 전원 완료 ✓</b>'
+          : (doneN.length ? ' · 완료 ' + doneN.length + '/' + names.length + ' (✓ ' + esc(doneN.join('·')) + (miss.length ? ' / 미완료 ' + esc(miss.join('·')) : '') + ')' : ' · 완료 0/' + names.length));
+        return '· ' + esc(h.title) + '<span class="small">' + stat + '</span>';
+      }).join('<br>') + (ch.length > 2 ? '<br>외 ' + (ch.length - 2) + '건 더' : '');
       return '<button type="button" class="hwsum-card' + (c.id === cid ? ' on' : '') + '" data-hwsum-class="' + esc(c.id) + '" aria-pressed="' + (c.id === cid) + '">' +
         '<span class="row"><b class="ttl grow">' + esc(c.name) + '</b><span class="badge acc">숙제 ' + ch.length + '건</span>' + (ce.length ? '<span class="badge">일정 ' + ce.length + '건</span>' : '') + '</span>' +
         (prev ? '<span class="small hwsum-prev">' + prev + '</span>' : '<span class="small muted">등록된 숙제가 없어요.</span>') +

@@ -1,20 +1,28 @@
--- study-room · 수학공부방 3종 웹앱 스키마 v1.3 (sr_ 접두사만 추가, 재실행 안전)
+-- study-room · 수학공부방 3종 웹앱 스키마 v1.4 (sr_ 접두사만 추가, 재실행 안전)
 -- 학생·학부모 전화번호 컬럼 없음(이름·소속 반만 저장)
 -- v1.1: sr_students.pin_hash — 학생 4자리 PIN 의 SHA-256(name|pin) 해시 (평문 PIN 저장 안 함, null이면 첫 접속 시 학생이 설정)
 -- v1.2: sr_classes.days text[] — 수업 요일 배열(예: {화,토}). 플랫폼 '오늘 수업' 자동 표시에 사용(비어 있으면 schedule 문구로 대신 판단)
 -- v1.3: sr_reviews.files jsonb — 복습 자료 파일 목록 [{name, path, size, type}] (버킷 sr-review-files)
 --       Storage 버킷 sr-review-files (public, 50MB) + 정책 sr_review_files_anon_all (anon·authenticated 전체 허용)
 --       기존 summary·quiz 컬럼은 옛 행 호환을 위해 남겨 둡니다(새 등록은 summary='' quiz='[]').
+-- v1.4: sr_classes.time text — 수업 시작 시각 'HH:MM' (수업 30분 전 푸시 알림용, 비면 schedule 문구에서 추출)
+--       sr_push_subs — 학생 폰 웹 푸시 구독 (student_name, class_id, endpoint, subscription jsonb) · unique(student_name, endpoint)
+--       sr_push_log  — 발송 기록·중복 방지 (event_key unique) — 발송 스크립트 scripts/study-room-push/push_sender.py 가 사용
 create extension if not exists pgcrypto;
 
 create table if not exists public.sr_classes (
   id text primary key, name text not null, schedule text not null default '',
   days text[] not null default '{}',
+  "time" text not null default '',
   memo text not null default '', sort integer not null default 0,
   active boolean not null default true, created_at timestamptz not null default now()
 );
--- 이미 만들어진 table 에도 days 컬럼을 더한다 (재실행 안전)
+-- 이미 만들어진 table 에도 days·time 컬럼을 더한다 (재실행 안전)
 alter table public.sr_classes add column if not exists days text[] not null default '{}';
+alter table public.sr_classes add column if not exists "time" text not null default '';
+-- schedule 문구에 시각이 적혀 있으면 time 에 채워 본다 (예: '화·토 19:00' → '19:00')
+update public.sr_classes set "time" = substring(schedule from '([0-9]{1,2}:[0-9]{2})')
+ where coalesce("time", '') = '' and schedule ~ '[0-9]{1,2}:[0-9]{2}';
 
 create table if not exists public.sr_students (
   id uuid primary key default gen_random_uuid(), name text not null,
@@ -78,13 +86,30 @@ create index if not exists idx_sr_hw_checks_hw on public.sr_hw_checks(hw_id);
 create index if not exists idx_sr_reviews_class on public.sr_reviews(class_id);
 create index if not exists idx_sr_logs_student on public.sr_study_logs(student_name);
 
-insert into public.sr_classes (id,name,schedule,sort,days) values
- ('c1','예비고1 화토','화·토 19:00',1,array['화','토']),
- ('c2','예비고3 화토(수능)','화·토 수능',2,array['화','토']),
- ('c3','예비고3 일(미적2)','일요일 미적2',3,array['일'])
+-- v1.4: 웹 푸시 구독·발송 기록
+create table if not exists public.sr_push_subs (
+  id uuid primary key default gen_random_uuid(),
+  student_name text not null, class_id text not null default '',
+  endpoint text not null, subscription jsonb not null,
+  created_at timestamptz not null default now(), unique (student_name, endpoint)
+);
+create table if not exists public.sr_push_log (
+  id uuid primary key default gen_random_uuid(),
+  event_key text not null unique, kind text not null default '', ref_id text not null default '',
+  class_id text not null default '', student_name text not null default '',
+  title text not null default '', result text not null default '',
+  created_at timestamptz not null default now()
+);
+create index if not exists idx_sr_push_log_created on public.sr_push_log(created_at desc);
+
+insert into public.sr_classes (id,name,schedule,sort,days,"time") values
+ ('c1','예비고1 화토','화·토 19:00',1,array['화','토'],'19:00'),
+ ('c2','예비고3 화토(수능)','화·토 수능',2,array['화','토'],''),
+ ('c3','예비고3 일(미적2)','일요일 미적2',3,array['일'],'')
 on conflict (id) do nothing;
 update public.sr_classes set days = array['화','토'] where id in ('c1','c2') and coalesce(array_length(days,1),0)=0;
 update public.sr_classes set days = array['일'] where id = 'c3' and coalesce(array_length(days,1),0)=0;
+update public.sr_classes set "time" = '19:00' where id = 'c1' and coalesce("time", '') = '';
 
 insert into public.sr_students (name,class_id) values
  ('김지아','c1'),('정서희','c1'),('서형준','c1'),
@@ -116,7 +141,7 @@ on conflict (id) do nothing;
 do $$
 declare t text;
 begin
-  foreach t in array array['sr_classes','sr_students','sr_homeworks','sr_hw_checks','sr_reviews','sr_rev_checks','sr_study_logs','sr_messages']
+  foreach t in array array['sr_classes','sr_students','sr_homeworks','sr_hw_checks','sr_reviews','sr_rev_checks','sr_study_logs','sr_messages','sr_push_subs','sr_push_log']
   loop
     execute format('alter table public.%I enable row level security', t);
     execute format('drop policy if exists %I on public.%I', 'sr_anon_all_'||t, t);
