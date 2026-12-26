@@ -169,7 +169,7 @@
 (function () {
   const $ = id => document.getElementById(id);
   const esc = SR.esc;
-  const TS = { data: null, tab: 'students', classId: '', drafts: {} };
+  const TS = { data: null, sig: '', tab: 'students', classId: '', drafts: {} };
   const KIND = { question: '❓ 질문', late: '⏰ 지각', absent: '🙋 결석', message: '💬 메시지', notice: '📣 공지' };
   const TABS = ['students', 'hw', 'review', 'time', 'notice'];
   let classSig = '';
@@ -200,19 +200,21 @@
   function openApp() {
     SR.store.set('sr_teacher', { ok: true, at: Date.now() });
     $('gate').hidden = true; $('app').hidden = false;
-    load();
+    load(true);
   }
   function logout() {
     SR.store.del('sr_teacher');
-    TS.data = null; TS.drafts = {};
+    TS.data = null; TS.sig = ''; TS.drafts = {};
     $('app').hidden = true; $('gate').hidden = false;
     $('pin-input').value = ''; gateMsg('');
   }
 
   /* ================= 데이터 ================= */
-  async function load() {
+  async function load(force) {
     const d = await SR.loadAll();
-    TS.data = d;
+    const sig = JSON.stringify(d);
+    if (!force && sig === TS.sig) { SR.conn($('conn')); return; }
+    TS.sig = sig; TS.data = d;
     const cls = sortedClasses(d);
     if (!cls.some(c => c.id === TS.classId)) TS.classId = cls.length ? cls[0].id : '';
     renderAll();
@@ -488,7 +490,7 @@
   async function boot() {
     $('rv-quiz-rows').innerHTML = rvRowHtml();
     const saved = SR.store.get('sr_teacher', null);
-    if (saved && saved.ok) { $('gate').hidden = true; $('app').hidden = false; try { await load(); } catch (e) { } }
+    if (saved && saved.ok) { $('gate').hidden = true; $('app').hidden = false; try { await load(true); } catch (e) { } }
     SR.watch(async () => { if (!$('app').hidden) await load(); }, 5000);
   }
   boot();

@@ -146,7 +146,7 @@
 (function () {
   const $ = id => document.getElementById(id);
   const esc = SR.esc;
-  const S = { name: '', classId: '', data: null, tab: 'hw', openQuiz: {}, pendingName: '', kind: 'question' };
+  const S = { name: '', classId: '', data: null, sig: '', tab: 'hw', openQuiz: {}, pendingName: '', kind: 'question' };
   const KIND = { question: '❓ 질문', late: '⏰ 지각', absent: '🙋 결석', message: '💬 메시지', notice: '📣 공지' };
 
   $('t-phone').textContent = SR.TEACHER_PHONE_SHOW;
@@ -219,12 +219,12 @@
     $('gate').hidden = true;
     $('app').hidden = false;
     showTab('hw');
-    refresh();
+    refresh(true);
   }
 
   function logout() {
     SR.store.del('sr_student');
-    S.name = ''; S.classId = ''; S.data = null;
+    S.name = ''; S.classId = ''; S.data = null; S.sig = '';
     $('app').hidden = true;
     $('gate').hidden = false;
     $('name-input').value = '';
@@ -234,9 +234,11 @@
   }
 
   /* ================= 데이터·렌더 ================= */
-  async function refresh() {
+  async function refresh(force) {
     const d = await SR.loadAll();
-    S.data = d;
+    const sig = JSON.stringify(d);
+    if (!force && sig === S.sig) { SR.conn($('conn')); return; }
+    S.sig = sig; S.data = d;
     renderAll();
   }
 
@@ -540,7 +542,7 @@
     const saved = SR.store.get('sr_student', null);
     if (saved && saved.name) {
       try {
-        const d = await SR.loadAll(); S.data = d;
+        const d = await SR.loadAll(); S.sig = JSON.stringify(d); S.data = d;
         const rows = d.students.filter(s => s.name === saved.name);
         if (rows.length) {
           const cid = rows.some(r => r.class_id === saved.classId) ? saved.classId : rows[0].class_id;
