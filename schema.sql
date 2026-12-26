@@ -1,0 +1,125 @@
+-- study-room · 수학공부방 3종 웹앱 스키마 v1 (sr_ 접두사만 추가, 재실행 안전)
+-- 학생·학부모 전화번호 컬럼 없음(이름·소속 반만 저장)
+create extension if not exists pgcrypto;
+
+create table if not exists public.sr_classes (
+  id text primary key, name text not null, schedule text not null default '',
+  memo text not null default '', sort integer not null default 0,
+  active boolean not null default true, created_at timestamptz not null default now()
+);
+
+create table if not exists public.sr_students (
+  id uuid primary key default gen_random_uuid(), name text not null,
+  class_id text not null references public.sr_classes(id) on delete cascade,
+  created_at timestamptz not null default now(), unique (name, class_id)
+);
+
+create table if not exists public.sr_homeworks (
+  id uuid primary key default gen_random_uuid(),
+  class_id text not null references public.sr_classes(id) on delete cascade,
+  kind text not null default 'homework' check (kind in ('homework','event')),
+  title text not null, detail text not null default '', due text not null default '',
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.sr_hw_checks (
+  id uuid primary key default gen_random_uuid(),
+  hw_id uuid not null references public.sr_homeworks(id) on delete cascade,
+  student_name text not null, created_at timestamptz not null default now(),
+  unique (hw_id, student_name)
+);
+
+create table if not exists public.sr_reviews (
+  id uuid primary key default gen_random_uuid(),
+  class_id text not null references public.sr_classes(id) on delete cascade,
+  unit text not null default '', summary text not null default '',
+  quiz jsonb not null default '[]'::jsonb, created_at timestamptz not null default now()
+);
+
+create table if not exists public.sr_rev_checks (
+  id uuid primary key default gen_random_uuid(),
+  review_id uuid not null references public.sr_reviews(id) on delete cascade,
+  student_name text not null, created_at timestamptz not null default now(),
+  unique (review_id, student_name)
+);
+
+create table if not exists public.sr_study_logs (
+  id uuid primary key default gen_random_uuid(),
+  student_name text not null, class_id text not null default '',
+  minutes integer not null default 0, label text not null default '',
+  ended_at timestamptz not null default now(), created_at timestamptz not null default now()
+);
+
+create table if not exists public.sr_messages (
+  id uuid primary key default gen_random_uuid(),
+  class_id text not null default '', student_name text not null default '',
+  role text not null default 'student' check (role in ('student','teacher')),
+  kind text not null default 'message' check (kind in ('question','late','absent','message','notice')),
+  body text not null default '', reply text not null default '',
+  replied boolean not null default false, created_at timestamptz not null default now()
+);
+
+create index if not exists idx_sr_students_class on public.sr_students(class_id);
+create index if not exists idx_sr_hw_class on public.sr_homeworks(class_id);
+create index if not exists idx_sr_hw_checks_hw on public.sr_hw_checks(hw_id);
+create index if not exists idx_sr_reviews_class on public.sr_reviews(class_id);
+create index if not exists idx_sr_logs_student on public.sr_study_logs(student_name);
+
+insert into public.sr_classes (id,name,schedule,sort) values
+ ('c1','예비고1 화토','화·토 19:00',1),
+ ('c2','예비고3 화토(수능)','화·토 수능',2),
+ ('c3','예비고3 일(미적2)','일요일 미적2',3)
+on conflict (id) do nothing;
+
+insert into public.sr_students (name,class_id) values
+ ('김지아','c1'),('정서희','c1'),('서형준','c1'),
+ ('이세혁','c2'),('이윤후','c2'),('박형곤','c2'),
+ ('이세혁','c3'),('이윤후','c3'),('박형곤','c3'),('손지명','c3'),('김도원','c3')
+on conflict (name,class_id) do nothing;
+
+insert into public.sr_homeworks (id,class_id,kind,title,detail,due) values
+ ('11111111-1111-4111-8111-111111111101','c1','homework','라이트쎈 34쪽 217번 ~ 37쪽 241번','풀이 과정까지 노트에 정리해 오기','12/26(토) 수업 확인'),
+ ('11111111-1111-4111-8111-111111111102','c2','homework','수능 기출 1회분 풀고 오답 정리','틀린 문항은 틀린 이유를 한 줄씩 적어 오기','12/29(화) 수업 확인'),
+ ('11111111-1111-4111-8111-111111111103','c3','homework','미적분Ⅱ 정적분 유형 문제 풀어오기','해당 단원 연습문제 끝까지 풀기','12/27(일) 수업 확인'),
+ ('11111111-1111-4111-8111-111111111201','c1','event','12/26(토) 19:00 수업','라이트쎈 숙제 검사','오늘'),
+ ('11111111-1111-4111-8111-111111111202','c2','event','12/29(화) 수업','수능 기출 오답 검사','다음 수업'),
+ ('11111111-1111-4111-8111-111111111203','c3','event','12/27(일) 수업','미적분Ⅱ 정적분 확인','다음 수업')
+on conflict (id) do nothing;
+
+insert into public.sr_reviews (id,class_id,unit,summary,quiz) values
+ ('22222222-2222-4222-8222-222222222201','c1','곱셈 공식의 변형',
+E'(a+b)² = a² + 2ab + b²\n(a−b)² = a² − 2ab + b²\n\na² + b² = (a+b)² − 2ab = (a−b)² + 2ab\n(a+b)² + (a−b)² = 2(a² + b²)\n\nx + 1/x = t 이면 x² + 1/x² = t² − 2',
+'[{"q":"a + b = 5, ab = 3일 때 a² + b²의 값은?","a":"19","s":"a² + b² = (a+b)² − 2ab = 25 − 6 = 19"},{"q":"x + 1/x = 3일 때 x² + 1/x²의 값은?","a":"7","s":"(x + 1/x)² = x² + 2 + 1/x² = 9 이므로 x² + 1/x² = 9 − 2 = 7"}]'::jsonb),
+ ('22222222-2222-4222-8222-222222222202','c2','로그의 성질',
+E'log_a M + log_a N = log_a (MN) (M>0, N>0, a>0, a≠1)\nlog_a M − log_a N = log_a (M/N)\nlog_a M^k = k · log_a M\n\n밑의 변환: log_a b = log_c b / log_c a\nlog_a b = 1 / log_b a',
+'[{"q":"log₂12 − log₂3의 값은?","a":"2","s":"log₂(12 ÷ 3) = log₂4 = 2"},{"q":"log₃2 = a일 때 log₃18을 a로 나타내면?","a":"a + 2","s":"log₃18 = log₃(9 · 2) = log₃9 + log₃2 = 2 + a"}]'::jsonb),
+ ('22222222-2222-4222-8222-222222222203','c3','정적분의 정의와 성질',
+E'닫힌구간 [a, b]에서 연속인 f(x)의 정적분은 곡선과 x축 사이 넓이의 부호 있는 합\n\n∫ₐᵃ f(x) dx = 0, ∫ₐᵇ f(x) dx = −∫ᵦᵃ f(x) dx\n∫ₐᵇ {f(x)+g(x)} dx = ∫ₐᵇ f(x) dx + ∫ₐᵇ g(x) dx\n∫ₐᵇ f(x) dx = ∫ₐᶜ f(x) dx + ∫꜀ᵇ f(x) dx',
+'[{"q":"∫₁³ (2x + 1) dx의 값은?","a":"10","s":"[x² + x]₁³ = (9+3) − (1+1) = 12 − 2 = 10"},{"q":"∫₀² (3x² − 2x) dx의 값은?","a":"4","s":"[x³ − x²]₀² = (8−4) − 0 = 4"}]'::jsonb)
+on conflict (id) do nothing;
+
+do $$
+declare t text;
+begin
+  foreach t in array array['sr_classes','sr_students','sr_homeworks','sr_hw_checks','sr_reviews','sr_rev_checks','sr_study_logs','sr_messages']
+  loop
+    execute format('alter table public.%I enable row level security', t);
+    execute format('drop policy if exists %I on public.%I', 'sr_anon_all_'||t, t);
+    execute format('create policy %I on public.%I for all to anon, authenticated using (true) with check (true)', 'sr_anon_all_'||t, t);
+    execute format('grant all on public.%I to anon, authenticated', t);
+    begin
+      execute format('alter publication supabase_realtime add table public.%I', t);
+    exception when duplicate_object then null; when undefined_object then null;
+    end;
+  end loop;
+end $$;
+
+notify pgrst, 'reload schema';
+
+select
+  (select count(*) from public.sr_classes) as classes,
+  (select count(*) from public.sr_students) as students,
+  (select count(*) from public.sr_homeworks) as homeworks,
+  (select count(*) from public.sr_reviews) as reviews,
+  (select count(*) from pg_policies where tablename like 'sr\_%') as sr_policies,
+  (select count(*) from pg_publication_tables where pubname='supabase_realtime' and tablename like 'sr\_%') as sr_realtime;

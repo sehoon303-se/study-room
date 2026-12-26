@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#FFFFFF">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23191F28'/%3E%3Ctext x='32' y='45' font-size='34' text-anchor='middle' fill='%23fff' font-family='Arial' font-weight='bold'%3E%CF%80%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="style.css">
+<title>수학공부방 클래스 · 선생님</title>
+</head>
+<body>
+<div class="app">
+
+  <!-- ===== 입장 화면 ===== -->
+  <section id="gate" class="gate">
+    <div class="topbar" style="position:static;border:0;background:none;padding:0;margin-bottom:6px">
+      <div class="brand"><span class="dot"></span>수학공부방 클래스</div>
+      <a class="ghost" href="index.html">플랫폼</a>
+    </div>
+    <div>
+      <p class="sub">선생님 앱</p>
+      <h1 class="hello">선생님<br>입장</h1>
+    </div>
+    <div class="card">
+      <label class="fld">간편 PIN (숫자 4자리)
+        <input id="pin-input" class="pin" type="password" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="••••">
+      </label>
+      <button id="pin-btn" class="btn block">PIN으로 입장</button>
+      <button id="quick-btn" class="btn soft block">원터치 입장 (간편)</button>
+      <div class="msg" id="gate-msg"></div>
+      <p class="muted small">기본 PIN <b>1212</b> · 리보카 관리자 화면과 같은 간편 입장 방식이에요. 원터치 입장은 이 기기에서 PIN 없이 바로 들어가는 버튼이고, 나가기를 누르면 풀려요.</p>
+    </div>
+  </section>
+
+  <!-- ===== 앱 화면 ===== -->
+  <section id="app" hidden style="flex:1;display:flex;flex-direction:column;min-height:0">
+    <header class="topbar">
+      <div class="brand"><span class="dot"></span>선생님 앱</div>
+      <div class="row">
+        <a class="ghost" href="index.html">플랫폼</a>
+        <button id="logout-btn" class="ghost">나가기</button>
+      </div>
+    </header>
+
+    <div class="who">
+      <div class="line">
+        <div class="name">🧑‍🏫 선생님 모드</div>
+        <div class="sched" id="cur-class-sched"></div>
+      </div>
+      <div class="chips" id="class-chips"></div>
+    </div>
+
+    <main class="scroll" id="main">
+
+      <!-- 학생·반 -->
+      <div id="panel-students" class="panel">
+        <div class="sec-t">반 학생 <span id="stu-count"></span></div>
+        <div class="card" id="stu-list"></div>
+        <div class="card">
+          <h3>학생 추가</h3>
+          <label class="fld">이름
+            <input id="new-stu-name" type="text" placeholder="예: 홍길동" maxlength="20">
+          </label>
+          <label class="fld">반
+            <select id="new-stu-class"></select>
+          </label>
+          <button class="btn block" id="add-stu-btn">학생 추가</button>
+          <div class="msg" id="stu-msg"></div>
+          <p class="muted small">두 반에 다니는 학생은 반을 바꿔 한 번 더 추가하세요. 전화번호는 받지 않아요.</p>
+        </div>
+        <div class="sec-t">전체 명단 <span id="all-stu-count"></span></div>
+        <div class="card" id="all-stu"></div>
+      </div>
+
+      <!-- 숙제·일정 -->
+      <div id="panel-hw" class="panel" hidden>
+        <div class="card">
+          <h3>숙제 · 일정 등록 <span class="badge acc" id="hw-cur"></span></h3>
+          <label class="fld">종류
+            <select id="hw-kind"><option value="homework">숙제</option><option value="event">일정</option></select>
+          </label>
+          <label class="fld">제목
+            <input id="hw-title" type="text" placeholder="예: 라이트쎈 34쪽 217번 ~ 37쪽 241번" maxlength="80">
+          </label>
+          <label class="fld">설명 (선택)
+            <input id="hw-detail" type="text" placeholder="예: 풀이 과정까지 노트에 정리해 오기" maxlength="120">
+          </label>
+          <label class="fld">확인·일정 표시 (선택)
+            <input id="hw-due" type="text" placeholder="예: 12/26(토) 수업 확인" maxlength="40">
+          </label>
+          <button class="btn block" id="hw-add">등록</button>
+          <div class="msg" id="hw-msg"></div>
+        </div>
+        <div class="sec-t">숙제 <span id="thw-count"></span></div>
+        <div id="thw-list"></div>
+        <div class="sec-t">일정 <span id="tev-count"></span></div>
+        <div id="tev-list"></div>
+      </div>
+
+      <!-- 수업 복습 -->
+      <div id="panel-review" class="panel" hidden>
+        <div class="card">
+          <h3>어제 수업 복습 등록 <span class="badge acc" id="rv-cur"></span></h3>
+          <label class="fld">단원명
+            <input id="rv-unit" type="text" placeholder="예: 곱셈 공식의 변형" maxlength="60">
+          </label>
+          <label class="fld">핵심 개념 요약
+            <textarea id="rv-summary" placeholder="줄바꿈 그대로 학생 화면에 보여요.&#10;예: (a+b)² = a² + 2ab + b²"></textarea>
+          </label>
+          <div class="sec-t" style="margin-top:4px">확인문제 <span>학생은 정답·풀이 보기를 눌러 확인해요</span></div>
+          <div id="rv-quiz-rows" class="panel"></div>
+          <button class="btn soft block sm" id="rv-add-q">＋ 확인문제 추가</button>
+          <button class="btn block" id="rv-add">복습 등록</button>
+          <div class="msg" id="rv-msg"></div>
+        </div>
+        <div class="sec-t">등록된 복습 <span id="trv-count"></span></div>
+        <div id="trv-list"></div>
+      </div>
+
+      <!-- 학습시간 -->
+      <div id="panel-time" class="panel" hidden>
+        <div class="card">
+          <h3>학생별 누적 학습시간</h3>
+          <table class="time">
+            <thead><tr><th>학생</th><th style="text-align:right">오늘</th><th style="text-align:right">이번 주</th><th style="text-align:right">전체</th></tr></thead>
+            <tbody id="time-rows"></tbody>
+          </table>
+          <p class="muted small">학생 앱의 집중 타이머가 끝나거나 기록 저장을 누르면 자동으로 쌓여요.</p>
+        </div>
+        <div class="sec-t">최근 기록 <span id="time-log-count"></span></div>
+        <div id="time-logs"></div>
+      </div>
+
+      <!-- 공지·소통 -->
+      <div id="panel-notice" class="panel" hidden>
+        <div class="card">
+          <h3>공지사항 등록</h3>
+          <label class="fld">대상
+            <select id="nt-target"></select>
+          </label>
+          <label class="fld">내용
+            <textarea id="nt-body" placeholder="예: 이번 주 토요일 수업은 19시에 시작합니다." maxlength="500"></textarea>
+          </label>
+          <button class="btn block" id="nt-add">공지 등록</button>
+          <div class="msg" id="nt-msg"></div>
+        </div>
+        <div class="sec-t">등록된 공지 <span id="nt-count"></span></div>
+        <div id="nt-list"></div>
+        <div class="sec-t">학생 질문 · 지각/결석 · 메시지 <span id="tm-count"></span></div>
+        <div id="tm-list"></div>
+      </div>
+
+      <div class="conn" id="conn">불러오는 중…</div>
+    </main>
+
+    <nav class="tabbar five" id="tabbar">
+      <button data-tab="students" class="on"><span class="ic">🧑‍🎓</span>학생·반</button>
+      <button data-tab="hw"><span class="ic">📚</span>숙제·일정</button>
+      <button data-tab="review"><span class="ic">🔁</span>수업 복습</button>
+      <button data-tab="time"><span class="ic">⏱️</span>학습시간</button>
+      <button data-tab="notice"><span class="ic">📣</span>공지·소통</button>
+    </nav>
+  </section>
+</div>
+
+<script src="common.js"></script>
+<script>
+(function () {
+  const $ = id => document.getElementById(id);
+  const esc = SR.esc;
+  const TS = { data: null, tab: 'students', classId: '', drafts: {} };
+  const KIND = { question: '❓ 질문', late: '⏰ 지각', absent: '🙋 결석', message: '💬 메시지', notice: '📣 공지' };
+  const TABS = ['students', 'hw', 'review', 'time', 'notice'];
+  let classSig = '';
+
+  function quizOf(r) {
+    let q = r.quiz;
+    if (typeof q === 'string') { try { q = JSON.parse(q); } catch (e) { q = []; } }
+    return Array.isArray(q) ? q : [];
+  }
+  function sortedClasses(d) { return (d.classes || []).slice().sort((a, b) => (a.sort || 0) - (b.sort || 0)); }
+  function cname(d, id) { const c = (d.classes || []).find(c => c.id === id); return c ? c.name : ''; }
+  function namesOfClass(d, cid) {
+    return d.students.filter(s => s.class_id === cid).map(s => s.name).sort((a, b) => a.localeCompare(b, 'ko'));
+  }
+  function weekStartMs() {
+    const n = new Date(); const off = (n.getDay() + 6) % 7;
+    return new Date(n.getFullYear(), n.getMonth(), n.getDate() - off).getTime();
+  }
+
+  /* ================= 입장 ================= */
+  function gateMsg(t, bad) { const m = $('gate-msg'); m.textContent = t || ''; m.className = 'msg' + (bad ? ' bad' : ''); }
+  function tryPin() {
+    const v = $('pin-input').value.trim();
+    if (v === SR.TEACHER_PIN) { openApp(); return; }
+    gateMsg('PIN이 맞지 않아요. 기본 PIN은 1212예요.', true);
+    $('pin-input').value = '';
+  }
+  function openApp() {
+    SR.store.set('sr_teacher', { ok: true, at: Date.now() });
+    $('gate').hidden = true; $('app').hidden = false;
+    load();
+  }
+  function logout() {
+    SR.store.del('sr_teacher');
+    TS.data = null; TS.drafts = {};
+    $('app').hidden = true; $('gate').hidden = false;
+    $('pin-input').value = ''; gateMsg('');
+  }
+
+  /* ================= 데이터 ================= */
+  async function load() {
+    const d = await SR.loadAll();
+    TS.data = d;
+    const cls = sortedClasses(d);
+    if (!cls.some(c => c.id === TS.classId)) TS.classId = cls.length ? cls[0].id : '';
+    renderAll();
+  }
+
+  function syncClassSelects(d) {
+    const cls = sortedClasses(d);
+    const sig = cls.map(c => c.id + ':' + c.name).join('|');
+    if (sig === classSig) return;
+    classSig = sig;
+    const opts = cls.map(c => '<option value="' + esc(c.id) + '">' + esc(c.name) + '</option>').join('');
+    $('new-stu-class').innerHTML = opts;
+    $('nt-target').innerHTML = '<option value="">전체 공지</option>' + opts;
+    if (TS.classId) $('new-stu-class').value = TS.classId;
+  }
+
+  function renderAll() {
+    const d = TS.data; if (!d) return;
+    const cls = sortedClasses(d);
+    const cur = cls.find(c => c.id === TS.classId);
+    $('cur-class-sched').textContent = cur ? cur.schedule : '';
+    $('class-chips').innerHTML = cls.map(c =>
+      '<button class="chip ' + (c.id === TS.classId ? 'on' : '') + '" data-class="' + esc(c.id) + '">' + esc(c.name) + ' <span style="font-weight:600;opacity:.7">' + d.students.filter(s => s.class_id === c.id).length + '</span></button>'
+    ).join('');
+    syncClassSelects(d);
+    renderStudents(); renderHw(); renderReview(); renderTime(); renderNotice();
+    SR.conn($('conn'));
+  }
+
+  /* ================= 학생·반 ================= */
+  function renderStudents() {
+    const d = TS.data, cid = TS.classId;
+    const stu = d.students.filter(s => s.class_id === cid).sort((a, b) => a.name.localeCompare(b.name, 'ko'));
+    $('stu-count').textContent = (cname(d, cid) || '') + ' · ' + stu.length + '명';
+    $('stu-list').innerHTML = stu.length ? stu.map(s =>
+      '<div class="stu-row"><span class="nm">' + esc(s.name) + '</span><button class="del" data-del-stu="' + esc(s.id) + '">삭제</button></div>'
+    ).join('') : '<div class="muted small">이 반에 등록된 학생이 없어요.</div>';
+
+    const byName = {};
+    d.students.forEach(s => { (byName[s.name] = byName[s.name] || []).push(cname(d, s.class_id)); });
+    const names = Object.keys(byName).sort((a, b) => a.localeCompare(b, 'ko'));
+    $('all-stu-count').textContent = names.length + '명';
+    $('all-stu').innerHTML = names.map(n =>
+      '<div class="stu-row"><span class="nm">' + esc(n) + '</span><span class="small muted">' + esc(byName[n].join(' · ')) + '</span></div>'
+    ).join('') || '<div class="muted small">등록된 학생이 없어요.</div>';
+  }
+  async function addStudent() {
+    const name = $('new-stu-name').value.trim();
+    const cid = $('new-stu-class').value;
+    const m = $('stu-msg');
+    if (!name) { m.textContent = '학생 이름을 입력해 주세요.'; m.className = 'msg bad'; return; }
+    try {
+      const row = await SR.insertIgnore('sr_students', { name: name, class_id: cid });
+      if (!row) { m.textContent = '‘' + name + '’ 학생은 이미 그 반에 있어요.'; m.className = 'msg bad'; return; }
+      $('new-stu-name').value = '';
+      m.textContent = '‘' + name + '’ 학생을 ' + cname(TS.data, cid) + ' 반에 추가했어요.';
+      m.className = 'msg';
+      await load();
+    } catch (e) { m.textContent = '추가하지 못했어요: ' + (e.message || e); m.className = 'msg bad'; }
+  }
+  async function delStudent(id) {
+    try { await SR.remove('sr_students', id); $('stu-msg').textContent = ''; await load(); }
+    catch (e) { $('stu-msg').textContent = '삭제하지 못했어요: ' + (e.message || e); $('stu-msg').className = 'msg bad'; }
+  }
+
+  /* ================= 숙제·일정 ================= */
+  function hwCard(d, h, students) {
+    const done = d.hwChecks.filter(c => c.hw_id === h.id).map(c => c.student_name);
+    const chips = students.map(n => '<span class="who-chip ' + (done.indexOf(n) >= 0 ? 'done' : '') + '">' + (done.indexOf(n) >= 0 ? '✓ ' : '○ ') + esc(n) + '</span>').join('');
+    return '<div class="card" style="margin-bottom:10px">' +
+      '<div class="row"><h3 class="grow">' + esc(h.title) + '</h3><button class="del" data-del-hw="' + esc(h.id) + '">삭제</button></div>' +
+      (h.detail ? '<div class="muted small">' + esc(h.detail) + '</div>' : '') +
+      '<div class="row">' + (h.due ? '<span class="badge acc">' + esc(h.due) + '</span>' : '') + '<span class="badge ' + (students.length && done.length >= students.length ? 'ok' : (done.length ? 'warn' : '')) + '">완료 ' + done.length + '/' + students.length + '</span></div>' +
+      (students.length ? '<div class="status-chips">' + chips + '</div>' : '<div class="muted small">학생이 등록되면 완료 현황이 보여요.</div>') +
+      '</div>';
+  }
+  function renderHw() {
+    const d = TS.data, cid = TS.classId;
+    $('hw-cur').textContent = cname(d, cid) || '';
+    const students = namesOfClass(d, cid);
+    const hws = d.homeworks.filter(h => h.class_id === cid && h.kind === 'homework');
+    const evs = d.homeworks.filter(h => h.class_id === cid && h.kind === 'event');
+    $('thw-count').textContent = hws.length + '건';
+    $('tev-count').textContent = evs.length + '건';
+    $('thw-list').innerHTML = hws.length ? hws.map(h => hwCard(d, h, students)).join('') : '<div class="empty">이 반에 등록된 숙제가 없어요.</div>';
+    $('tev-list').innerHTML = evs.length ? evs.map(e =>
+      '<div class="card tight" style="margin-bottom:8px"><div class="row"><span class="badge warn">일정</span>' + (e.due ? '<span class="badge">' + esc(e.due) + '</span>' : '') + '<span class="grow"></span><button class="del" data-del-hw="' + esc(e.id) + '">삭제</button></div>' +
+      '<div class="hw-title">' + esc(e.title) + '</div>' + (e.detail ? '<div class="muted small">' + esc(e.detail) + '</div>' : '') + '</div>'
+    ).join('') : '<div class="empty">이 반에 등록된 일정이 없어요.</div>';
+  }
+  async function addHw() {
+    const m = $('hw-msg');
+    const title = $('hw-title').value.trim();
+    if (!title) { m.textContent = '제목을 입력해 주세요.'; m.className = 'msg bad'; return; }
+    try {
+      await SR.insert('sr_homeworks', { class_id: TS.classId, kind: $('hw-kind').value, title: title, detail: $('hw-detail').value.trim(), due: $('hw-due').value.trim() });
+      $('hw-title').value = ''; $('hw-detail').value = ''; $('hw-due').value = '';
+      m.textContent = '등록했어요. 학생 앱에 바로 보여요.'; m.className = 'msg';
+      await load();
+    } catch (e) { m.textContent = '등록하지 못했어요: ' + (e.message || e); m.className = 'msg bad'; }
+  }
+  async function delHw(id) {
+    try { await SR.remove('sr_homeworks', id); await load(); }
+    catch (e) { $('hw-msg').textContent = '삭제하지 못했어요: ' + (e.message || e); $('hw-msg').className = 'msg bad'; }
+  }
+
+  /* ================= 수업 복습 ================= */
+  function rvRowHtml() {
+    return '<div class="quiz" data-row>' +
+      '<label class="fld">확인문제<input class="rv-q" type="text" placeholder="예: a + b = 5, ab = 3일 때 a² + b²의 값은?"></label>' +
+      '<div class="row"><label class="fld grow">정답<input class="rv-a" type="text" placeholder="예: 19"></label><button class="del" data-del-q>삭제</button></div>' +
+      '<label class="fld">풀이 (선택)<input class="rv-s" type="text" placeholder="예: (a+b)² − 2ab = 25 − 6 = 19"></label>' +
+      '</div>';
+  }
+  function renderReview() {
+    const d = TS.data, cid = TS.classId;
+    $('rv-cur').textContent = cname(d, cid) || '';
+    const students = namesOfClass(d, cid);
+    const revs = d.reviews.filter(r => r.class_id === cid);
+    $('trv-count').textContent = revs.length + '건';
+    $('trv-list').innerHTML = revs.length ? revs.map(r => {
+      const done = d.revChecks.filter(c => c.review_id === r.id).map(c => c.student_name);
+      const quiz = quizOf(r);
+      const chips = students.map(n => '<span class="who-chip ' + (done.indexOf(n) >= 0 ? 'done' : '') + '">' + (done.indexOf(n) >= 0 ? '✓ ' : '○ ') + esc(n) + '</span>').join('');
+      return '<div class="card" style="margin-bottom:10px">' +
+        '<div class="row"><h3 class="grow">' + esc(r.unit) + '</h3><button class="del" data-del-rv="' + esc(r.id) + '">삭제</button></div>' +
+        '<div class="row"><span class="badge">' + esc(SR.fmtTime(r.created_at)) + '</span><span class="badge acc">확인문제 ' + quiz.length + '개</span><span class="badge ' + (students.length && done.length >= students.length ? 'ok' : (done.length ? 'warn' : '')) + '">복습 완료 ' + done.length + '/' + students.length + '</span></div>' +
+        (r.summary ? '<div class="summary pre small">' + esc(r.summary) + '</div>' : '') +
+        quiz.map((q, i) => '<div class="small"><b>Q' + (i + 1) + '.</b> ' + esc(q.q) + ' <span class="muted">→ ' + esc(q.a) + '</span></div>').join('') +
+        (students.length ? '<div class="status-chips">' + chips + '</div>' : '') +
+        '</div>';
+    }).join('') : '<div class="empty">이 반에 등록된 복습이 없어요.</div>';
+  }
+  function collectQuiz() {
+    const out = [];
+    document.querySelectorAll('#rv-quiz-rows [data-row]').forEach(row => {
+      const q = row.querySelector('.rv-q').value.trim();
+      if (!q) return;
+      out.push({ q: q, a: row.querySelector('.rv-a').value.trim(), s: row.querySelector('.rv-s').value.trim() });
+    });
+    return out;
+  }
+  async function addReview() {
+    const m = $('rv-msg');
+    const unit = $('rv-unit').value.trim();
+    const summary = $('rv-summary').value.trim();
+    const quiz = collectQuiz();
+    if (!unit) { m.textContent = '단원명을 입력해 주세요.'; m.className = 'msg bad'; return; }
+    if (!summary && !quiz.length) { m.textContent = '핵심 요약이나 확인문제를 하나 이상 넣어 주세요.'; m.className = 'msg bad'; return; }
+    try {
+      await SR.insert('sr_reviews', { class_id: TS.classId, unit: unit, summary: summary, quiz: quiz });
+      $('rv-unit').value = ''; $('rv-summary').value = '';
+      $('rv-quiz-rows').innerHTML = rvRowHtml();
+      m.textContent = '복습을 등록했어요. 학생 앱 ‘어제 복습’에 바로 보여요.'; m.className = 'msg';
+      await load();
+    } catch (e) { m.textContent = '등록하지 못했어요: ' + (e.message || e); m.className = 'msg bad'; }
+  }
+  async function delReview(id) {
+    try { await SR.remove('sr_reviews', id); await load(); }
+    catch (e) { $('rv-msg').textContent = '삭제하지 못했어요: ' + (e.message || e); $('rv-msg').className = 'msg bad'; }
+  }
+
+  /* ================= 학습시간 ================= */
+  function renderTime() {
+    const d = TS.data, cid = TS.classId;
+    const students = namesOfClass(d, cid);
+    const tk = SR.todayKey(), ws = weekStartMs();
+    const rows = students.map(n => {
+      const logs = d.logs.filter(l => l.student_name === n);
+      const today = logs.filter(l => SR.dayKey(l.ended_at) === tk).reduce((a, l) => a + (Number(l.minutes) || 0), 0);
+      const week = logs.filter(l => new Date(l.ended_at).getTime() >= ws).reduce((a, l) => a + (Number(l.minutes) || 0), 0);
+      const total = logs.reduce((a, l) => a + (Number(l.minutes) || 0), 0);
+      return { name: n, today: today, week: week, total: total };
+    }).sort((a, b) => b.total - a.total || a.name.localeCompare(b.name, 'ko'));
+    $('time-rows').innerHTML = rows.length ? rows.map(r =>
+      '<tr><td>' + esc(r.name) + '</td><td class="num">' + (r.today ? esc(SR.fmtMin(r.today)) : '–') + '</td><td class="num">' + (r.week ? esc(SR.fmtMin(r.week)) : '–') + '</td><td class="num">' + (r.total ? esc(SR.fmtMin(r.total)) : '–') + '</td></tr>'
+    ).join('') : '<tr><td colspan="4" class="muted">이 반에 학생이 없어요.</td></tr>';
+
+    const logs = d.logs.filter(l => students.indexOf(l.student_name) >= 0).slice(0, 15);
+    $('time-log-count').textContent = logs.length + '건';
+    $('time-logs').innerHTML = logs.length ? logs.map(l =>
+      '<div class="card tight" style="margin-bottom:8px"><div class="row"><b>' + esc(l.student_name) + '</b><span class="badge acc">' + esc(l.label || '집중') + '</span><b>' + esc(SR.fmtMin(l.minutes)) + '</b><span class="muted small" style="margin-left:auto">' + esc(SR.fmtTime(l.ended_at)) + '</span></div></div>'
+    ).join('') : '<div class="empty">아직 학습 기록이 없어요.</div>';
+  }
+
+  /* ================= 공지·소통 ================= */
+  function renderNotice() {
+    const d = TS.data;
+    const nts = d.messages.filter(m => m.kind === 'notice');
+    $('nt-count').textContent = nts.length + '건';
+    $('nt-list').innerHTML = nts.length ? nts.map(n =>
+      '<div class="notice" style="margin-bottom:8px"><div class="row"><div class="t grow">📣 ' + esc(n.class_id ? cname(d, n.class_id) : '전체 공지') + ' · ' + esc(SR.fmtTime(n.created_at)) + '</div><button class="del" data-del-msg="' + esc(n.id) + '">삭제</button></div><div class="b">' + esc(n.body) + '</div></div>'
+    ).join('') : '<div class="empty">아직 등록된 공지가 없어요.</div>';
+
+    const msgs = d.messages.filter(m => m.role === 'student');
+    $('tm-count').textContent = msgs.length + '건';
+    $('tm-list').innerHTML = msgs.length ? msgs.map(m => {
+      const draft = TS.drafts[m.id] != null ? TS.drafts[m.id] : (m.reply || '');
+      return '<div class="msg-item" style="margin-bottom:10px">' +
+        '<div class="top"><span class="badge acc">' + esc(KIND[m.kind] || m.kind) + '</span><b>' + esc(m.student_name) + '</b><span class="badge">' + esc(cname(d, m.class_id)) + '</span><span class="muted small">' + esc(SR.fmtTime(m.created_at)) + '</span>' + (m.replied ? '<span class="badge ok">확인됨</span>' : '<span class="badge warn">새 메시지</span>') + '</div>' +
+        '<div class="body">' + esc(m.body) + '</div>' +
+        '<textarea class="inp" data-reply-input="' + esc(m.id) + '" placeholder="답글이나 확인 메시지 (선택)" maxlength="300">' + esc(draft) + '</textarea>' +
+        '<div class="row"><button class="btn sm grow" data-reply-save="' + esc(m.id) + '">답글 · 확인 저장</button>' + (m.replied ? '<button class="btn sm line" data-reply-unset="' + esc(m.id) + '">확인 해제</button>' : '') + '<button class="del" data-del-msg="' + esc(m.id) + '">삭제</button></div>' +
+        '</div>';
+    }).join('') : '<div class="empty">학생 메시지가 없어요.</div>';
+  }
+  async function addNotice() {
+    const m = $('nt-msg');
+    const body = $('nt-body').value.trim();
+    if (!body) { m.textContent = '공지 내용을 입력해 주세요.'; m.className = 'msg bad'; return; }
+    try {
+      await SR.insert('sr_messages', { class_id: $('nt-target').value, student_name: '선생님', role: 'teacher', kind: 'notice', body: body, reply: '', replied: false });
+      $('nt-body').value = '';
+      m.textContent = '공지를 등록했어요. 학생 앱에 바로 보여요.'; m.className = 'msg';
+      await load();
+    } catch (e) { m.textContent = '등록하지 못했어요: ' + (e.message || e); m.className = 'msg bad'; }
+  }
+  async function saveReply(id) {
+    const ta = document.querySelector('[data-reply-input="' + id + '"]');
+    const txt = ta ? ta.value.trim() : '';
+    try {
+      await SR.update('sr_messages', id, { reply: txt, replied: true });
+      delete TS.drafts[id];
+      await load();
+    } catch (e) { alert('저장하지 못했어요: ' + (e.message || e)); }
+  }
+  async function unsetReply(id) {
+    try { await SR.update('sr_messages', id, { replied: false }); await load(); }
+    catch (e) { alert('변경하지 못했어요: ' + (e.message || e)); }
+  }
+
+  /* ================= 이벤트 ================= */
+  $('pin-btn').addEventListener('click', tryPin);
+  $('pin-input').addEventListener('keydown', e => { if (e.key === 'Enter') tryPin(); });
+  $('quick-btn').addEventListener('click', openApp);
+  $('logout-btn').addEventListener('click', logout);
+
+  $('class-chips').addEventListener('click', e => {
+    const b = e.target.closest('[data-class]'); if (!b) return;
+    TS.classId = b.dataset.class;
+    $('new-stu-class').value = TS.classId;
+    renderAll();
+  });
+  $('tabbar').addEventListener('click', e => {
+    const b = e.target.closest('[data-tab]'); if (!b) return;
+    TS.tab = b.dataset.tab;
+    TABS.forEach(t => { $('panel-' + t).hidden = (t !== TS.tab); });
+    document.querySelectorAll('#tabbar button').forEach(x => x.classList.toggle('on', x.dataset.tab === TS.tab));
+    $('main').scrollTop = 0;
+  });
+
+  $('add-stu-btn').addEventListener('click', addStudent);
+  $('hw-add').addEventListener('click', addHw);
+  $('rv-add').addEventListener('click', addReview);
+  $('rv-add-q').addEventListener('click', () => { $('rv-quiz-rows').insertAdjacentHTML('beforeend', rvRowHtml()); });
+  $('nt-add').addEventListener('click', addNotice);
+
+  $('main').addEventListener('click', e => {
+    const a = e.target.closest('[data-del-stu]'); if (a) { delStudent(a.dataset.delStu); return; }
+    const b = e.target.closest('[data-del-hw]'); if (b) { delHw(b.dataset.delHw); return; }
+    const c = e.target.closest('[data-del-rv]'); if (c) { delReview(c.dataset.delRv); return; }
+    const dq = e.target.closest('[data-del-q]'); if (dq) { const row = dq.closest('[data-row]'); if (row && document.querySelectorAll('#rv-quiz-rows [data-row]').length > 1) row.remove(); else if (row) row.querySelectorAll('input').forEach(i => i.value = ''); return; }
+    const rs = e.target.closest('[data-reply-save]'); if (rs) { saveReply(rs.dataset.replySave); return; }
+    const ru = e.target.closest('[data-reply-unset]'); if (ru) { unsetReply(ru.dataset.replyUnset); return; }
+    const dm = e.target.closest('[data-del-msg]'); if (dm) { SR.remove('sr_messages', dm.dataset.delMsg).then(load).catch(err => alert('삭제하지 못했어요: ' + (err.message || err))); return; }
+  });
+  $('tm-list').addEventListener('input', e => {
+    const ta = e.target.closest('[data-reply-input]'); if (!ta) return;
+    TS.drafts[ta.dataset.replyInput] = ta.value;
+  });
+
+  /* ================= 시작 ================= */
+  async function boot() {
+    $('rv-quiz-rows').innerHTML = rvRowHtml();
+    const saved = SR.store.get('sr_teacher', null);
+    if (saved && saved.ok) { $('gate').hidden = true; $('app').hidden = false; try { await load(); } catch (e) { } }
+    SR.watch(async () => { if (!$('app').hidden) await load(); }, 5000);
+  }
+  boot();
+})();
+</script>
+</body>
+</html>

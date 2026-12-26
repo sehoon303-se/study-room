@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#FFFFFF">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%233182F6'/%3E%3Ctext x='32' y='45' font-size='34' text-anchor='middle' fill='%23fff' font-family='Arial' font-weight='bold'%3E%CF%80%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="style.css">
+<title>수학공부방 플랫폼</title>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand"><span class="dot"></span>수학공부방 플랫폼</div>
+    <span class="badge acc" id="conn-badge">연결 중…</span>
+  </header>
+
+  <main class="scroll">
+    <section class="hero">
+      <div class="k" id="hero-day">오늘</div>
+      <h1>공부방 전체 현황</h1>
+      <p>학생 앱과 선생님 앱으로 바로 들어가세요.</p>
+    </section>
+
+    <a class="entry student" href="student.html">
+      <div class="em">🎒</div>
+      <div class="grow">
+        <h2>학생 앱</h2>
+        <p>이름으로 바로 입장 · 숙제·복습·집중 타이머·질문</p>
+      </div>
+      <div class="arrow">›</div>
+    </a>
+    <a class="entry teacher" href="teacher.html">
+      <div class="em">🧑‍🏫</div>
+      <div class="grow">
+        <h2>선생님 앱</h2>
+        <p>학생·반 관리 · 숙제·일정 · 수업 복습 · 학습시간 · 공지</p>
+      </div>
+      <div class="arrow">›</div>
+    </a>
+
+    <div class="kpis">
+      <div class="kpi"><span>오늘 수업</span><b id="k-today">–</b></div>
+      <div class="kpi"><span>등록 학생</span><b id="k-students">–</b></div>
+      <div class="kpi"><span>숙제</span><b id="k-hw">–</b></div>
+    </div>
+
+    <div class="sec-t">오늘 수업 일정 <span id="today-day"></span></div>
+    <div id="today-box"></div>
+
+    <div class="sec-t">반별 현황 <span>숙제·복습·공지</span></div>
+    <div id="classes-box"></div>
+
+    <div class="sec-t">최근 공지 <span>선생님 앱에서 등록</span></div>
+    <div id="notice-box"></div>
+
+    <div class="conn" id="conn">불러오는 중…</div>
+    <p class="muted small">학생·학부모 연락처는 저장하지 않아요. 화면에는 이름과 소속 반만 표시됩니다.</p>
+  </main>
+</div>
+
+<script src="common.js"></script>
+<script>
+(function () {
+  const $ = id => document.getElementById(id);
+  const esc = SR.esc;
+  let lastData = null;
+
+  function todayStr() {
+    const d = new Date();
+    const wd = ['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일'][d.getDay()];
+    return { d, wd, short: SR.WEEK[d.getDay()] };
+  }
+
+  function render(d) {
+    lastData = d;
+    const t = todayStr();
+    $('hero-day').textContent = t.d.getFullYear() + '년 ' + (t.d.getMonth() + 1) + '월 ' + t.d.getDate() + '일 ' + t.wd;
+    $('today-day').textContent = t.wd;
+
+    const classes = d.classes.slice().sort((a, b) => (a.sort || 0) - (b.sort || 0));
+    const cname = id => { const c = classes.find(c => c.id === id); return c ? c.name : ''; };
+    const hwOf = cid => d.homeworks.filter(h => h.class_id === cid);
+    const namesOf = cid => d.students.filter(s => s.class_id === cid).map(s => s.name).sort((a, b) => a.localeCompare(b, 'ko'));
+    const noticesOf = cid => d.messages.filter(m => m.kind === 'notice' && (m.class_id === '' || m.class_id === cid));
+    const reviewsOf = cid => d.reviews.filter(r => r.class_id === cid);
+
+    const todayClasses = classes.filter(c => String(c.schedule || '').includes(t.short));
+
+    $('k-today').textContent = todayClasses.length + '반';
+    $('k-students').textContent = new Set(d.students.map(s => s.name)).size + '명';
+    $('k-hw').textContent = d.homeworks.filter(h => h.kind === 'homework').length + '건';
+
+    /* 오늘 수업 */
+    if (!todayClasses.length) {
+      $('today-box').innerHTML = '<div class="empty">오늘(' + esc(t.wd) + ')은 수업이 없어요. 다음 수업 일정은 반별 현황에서 확인하세요.</div>';
+    } else {
+      $('today-box').innerHTML = todayClasses.map(c => {
+        const hws = hwOf(c.id).filter(h => h.kind === 'homework');
+        const evs = hwOf(c.id).filter(h => h.kind === 'event');
+        const ntc = noticesOf(c.id)[0];
+        return '<div class="card" style="margin-bottom:10px">' +
+          '<div class="row"><h3 class="grow">' + esc(c.name) + '</h3><span class="badge acc">' + esc(c.schedule) + '</span></div>' +
+          '<div class="muted small">학생 ' + namesOf(c.id).length + '명 · ' + esc(namesOf(c.id).join(', ')) + '</div>' +
+          (hws.length ? '<div><span class="badge ok">숙제</span> <b>' + esc(hws[0].title) + '</b> <span class="due">' + esc(hws[0].due) + '</span></div>' : '<div class="muted small">등록된 숙제가 없어요.</div>') +
+          (evs.length ? '<div><span class="badge warn">일정</span> ' + esc(evs[0].title) + ' <span class="muted small">' + esc(evs[0].detail) + '</span></div>' : '') +
+          (ntc ? '<div class="notice"><div class="t">📣 공지</div><div class="b">' + esc(ntc.body) + '</div></div>' : '') +
+          '</div>';
+      }).join('');
+    }
+
+    /* 반별 현황 */
+    $('classes-box').innerHTML = classes.map(c => {
+      const names = namesOf(c.id);
+      const hws = hwOf(c.id).filter(h => h.kind === 'homework');
+      const rv = reviewsOf(c.id)[0];
+      const ntc = noticesOf(c.id)[0];
+      return '<div class="card" style="margin-bottom:10px">' +
+        '<div class="row"><h3 class="grow">' + esc(c.name) + '</h3><span class="badge acc">' + esc(c.schedule) + '</span></div>' +
+        '<div class="muted small">👥 ' + names.length + '명 — ' + esc(names.join(', ') || '등록된 학생 없음') + '</div>' +
+        '<div class="small"><b>숙제</b> ' + (hws.length ? esc(hws[0].title) + ' <span class="muted">' + esc(hws[0].due) + '</span>' : '<span class="muted">없음</span>') + '</div>' +
+        '<div class="small"><b>어제 복습</b> ' + (rv ? esc(rv.unit) + ' <span class="muted">· 확인문제 ' + (Array.isArray(rv.quiz) ? rv.quiz.length : 0) + '개</span>' : '<span class="muted">없음</span>') + '</div>' +
+        (ntc ? '<div class="small"><b>공지</b> ' + esc(ntc.body) + '</div>' : '') +
+        '</div>';
+    }).join('') || '<div class="empty">아직 등록된 반이 없어요.</div>';
+
+    /* 최근 공지 */
+    const nts = d.messages.filter(m => m.kind === 'notice').slice(0, 5);
+    $('notice-box').innerHTML = nts.length ? nts.map(n =>
+      '<div class="notice" style="margin-bottom:8px"><div class="t">📣 ' + esc(n.class_id ? cname(n.class_id) : '전체 공지') + ' · ' + esc(SR.fmtTime(n.created_at)) + '</div><div class="b">' + esc(n.body) + '</div></div>'
+    ).join('') : '<div class="empty">아직 공지가 없어요. 선생님 앱의 ‘공지·소통’에서 등록할 수 있어요.</div>';
+
+    SR.conn($('conn'));
+    $('conn-badge').textContent = '실시간 연결됨';
+  }
+
+  async function load() { render(await SR.loadAll()); }
+
+  load().catch(e => {
+    $('conn').textContent = '불러오지 못했어요: ' + (e.message || e);
+    $('conn').className = 'conn bad';
+  });
+  SR.watch(load, 5000);
+})();
+</script>
+</body>
+</html>
