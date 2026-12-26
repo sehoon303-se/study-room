@@ -1,13 +1,17 @@
--- study-room · 수학공부방 3종 웹앱 스키마 v1.1 (sr_ 접두사만 추가, 재실행 안전)
+-- study-room · 수학공부방 3종 웹앱 스키마 v1.2 (sr_ 접두사만 추가, 재실행 안전)
 -- 학생·학부모 전화번호 컬럼 없음(이름·소속 반만 저장)
 -- v1.1: sr_students.pin_hash — 학생 4자리 PIN 의 SHA-256(name|pin) 해시 (평문 PIN 저장 안 함, null이면 첫 접속 시 학생이 설정)
+-- v1.2: sr_classes.days text[] — 수업 요일 배열(예: {화,토}). 플랫폼 '오늘 수업' 자동 표시에 사용(비어 있으면 schedule 문구로 대신 판단)
 create extension if not exists pgcrypto;
 
 create table if not exists public.sr_classes (
   id text primary key, name text not null, schedule text not null default '',
+  days text[] not null default '{}',
   memo text not null default '', sort integer not null default 0,
   active boolean not null default true, created_at timestamptz not null default now()
 );
+-- 이미 만들어진 table 에도 days 컬럼을 더한다 (재실행 안전)
+alter table public.sr_classes add column if not exists days text[] not null default '{}';
 
 create table if not exists public.sr_students (
   id uuid primary key default gen_random_uuid(), name text not null,
@@ -69,11 +73,13 @@ create index if not exists idx_sr_hw_checks_hw on public.sr_hw_checks(hw_id);
 create index if not exists idx_sr_reviews_class on public.sr_reviews(class_id);
 create index if not exists idx_sr_logs_student on public.sr_study_logs(student_name);
 
-insert into public.sr_classes (id,name,schedule,sort) values
- ('c1','예비고1 화토','화·토 19:00',1),
- ('c2','예비고3 화토(수능)','화·토 수능',2),
- ('c3','예비고3 일(미적2)','일요일 미적2',3)
+insert into public.sr_classes (id,name,schedule,sort,days) values
+ ('c1','예비고1 화토','화·토 19:00',1,array['화','토']),
+ ('c2','예비고3 화토(수능)','화·토 수능',2,array['화','토']),
+ ('c3','예비고3 일(미적2)','일요일 미적2',3,array['일'])
 on conflict (id) do nothing;
+update public.sr_classes set days = array['화','토'] where id in ('c1','c2') and coalesce(array_length(days,1),0)=0;
+update public.sr_classes set days = array['일'] where id = 'c3' and coalesce(array_length(days,1),0)=0;
 
 insert into public.sr_students (name,class_id) values
  ('김지아','c1'),('정서희','c1'),('서형준','c1'),

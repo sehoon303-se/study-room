@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#FFFFFF">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23191F28'/%3E%3Ctext x='32' y='45' font-size='34' text-anchor='middle' fill='%23fff' font-family='Arial' font-weight='bold'%3E%CF%80%3C/text%3E%3C/svg%3E">
+<link rel="icon" type="image/png" href="assets/logo.png">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-<link rel="stylesheet" href="style.css?v=20261226c">
-<title>수학공부방 클래스 · 선생님</title>
+<link rel="stylesheet" href="style.css?v=20261226d">
+<title>작심4일 수학공부방 · 선생님</title>
 </head>
 <body>
 <div class="app">
@@ -15,7 +15,7 @@
   <!-- ===== 입장 화면 ===== -->
   <section id="gate" class="gate">
     <div class="topbar" style="position:static;border:0;background:none;padding:0;margin-bottom:6px">
-      <div class="brand"><span class="dot"></span>수학공부방 클래스</div>
+      <div class="brand"><img class="logo" src="assets/logo.png" alt="작심4일 수학공부방 로고"><span class="b-txt">작심4일 수학공부방<span class="b-sub">선생님</span></span></div>
       <a class="ghost" href="index.html">플랫폼</a>
     </div>
     <div>
@@ -36,7 +36,7 @@
   <!-- ===== 앱 화면 ===== -->
   <section id="app" hidden style="flex:1;display:flex;flex-direction:column;min-height:0">
     <header class="topbar">
-      <div class="brand"><span class="dot"></span>선생님 앱</div>
+      <div class="brand"><img class="logo" src="assets/logo.png" alt="작심4일 수학공부방 로고"><span class="b-txt">작심4일 수학공부방<span class="b-sub">선생님</span></span></div>
       <div class="row">
         <a class="ghost" href="index.html">플랫폼</a>
         <button id="logout-btn" class="ghost">나가기</button>
@@ -57,6 +57,24 @@
       <div id="panel-students" class="panel">
         <div class="sec-t">반 학생 <span id="stu-count"></span></div>
         <div class="card" id="stu-list"></div>
+        <div class="card" id="class-add">
+          <h3>반 추가</h3>
+          <label class="fld">반 이름
+            <input id="new-class-name" type="text" placeholder="예: 중3 화목반" maxlength="30">
+          </label>
+          <label class="fld">수업 시간 · 요일 안내
+            <input id="new-class-schedule" type="text" placeholder="예: 화·목 17:30" maxlength="40">
+          </label>
+          <div class="fld">수업 요일
+            <div class="daychips" id="new-class-days"></div>
+            <span class="hint">여러 요일을 고를 수 있어요. 고른 요일에 플랫폼 ‘오늘 수업’으로 자동 표시돼요.</span>
+          </div>
+          <button class="btn block" id="add-class-btn">반 추가</button>
+          <div class="msg" id="class-msg"></div>
+          <p class="muted small">추가한 반은 반 칩, 학생 추가·숙제·복습·공지의 반 선택, 학생 앱 신규 가입 반 선택, 플랫폼 허브에 바로 나타나요.</p>
+        </div>
+        <div class="sec-t">반 관리 <span id="class-count"></span></div>
+        <div class="card" id="class-list"></div>
         <div class="card">
           <h3>학생 추가</h3>
           <label class="fld">이름
@@ -164,12 +182,13 @@
   </section>
 </div>
 
-<script src="common.js?v=20261226c"></script>
+<script src="common.js?v=20261226d"></script>
 <script>
 (function () {
   const $ = id => document.getElementById(id);
   const esc = SR.esc;
-  const TS = { data: null, sig: '', tab: 'students', classId: '', drafts: {} };
+  const TS = { data: null, sig: '', tab: 'students', classId: '', drafts: {}, newDays: [], delClassId: '' };
+  const DAY_ORDER = ['월', '화', '수', '목', '금', '토', '일'];
   const KIND = { question: '❓ 질문', late: '⏰ 지각', absent: '🙋 결석', message: '💬 메시지', notice: '📣 공지' };
   const TABS = ['students', 'hw', 'review', 'time', 'notice'];
   let classSig = '';
@@ -240,8 +259,100 @@
       '<button class="chip ' + (c.id === TS.classId ? 'on' : '') + '" data-class="' + esc(c.id) + '">' + esc(c.name) + ' <span style="font-weight:600;opacity:.7">' + d.students.filter(s => s.class_id === c.id).length + '</span></button>'
     ).join('');
     syncClassSelects(d);
-    renderStudents(); renderHw(); renderReview(); renderTime(); renderNotice();
+    renderClassManage(); renderStudents(); renderHw(); renderReview(); renderTime(); renderNotice();
     SR.conn($('conn'));
+  }
+
+  /* ================= 반 추가·관리 ================= */
+  function daysOf(c) {
+    if (Array.isArray(c && c.days)) return c.days.filter(Boolean);
+    return String((c && c.days) || '').split(',').map(s => s.trim()).filter(Boolean);
+  }
+  function renderDayChips() {
+    $('new-class-days').innerHTML = DAY_ORDER.map(d =>
+      '<button type="button" class="chip' + (TS.newDays.indexOf(d) >= 0 ? ' on' : '') + '" data-day="' + d + '" aria-pressed="' + (TS.newDays.indexOf(d) >= 0) + '">' + d + '</button>'
+    ).join('');
+  }
+  function toggleDay(d) {
+    const i = TS.newDays.indexOf(d);
+    if (i >= 0) TS.newDays.splice(i, 1);
+    else TS.newDays.push(d);
+    TS.newDays = DAY_ORDER.filter(x => TS.newDays.indexOf(x) >= 0);
+    renderDayChips();
+  }
+  function renderClassManage() {
+    const d = TS.data; if (!d) return;
+    const cls = sortedClasses(d);
+    $('class-count').textContent = cls.length + '개 반';
+    $('class-list').innerHTML = cls.length ? cls.map(c => {
+      const n = d.students.filter(s => s.class_id === c.id).length;
+      const hw = d.homeworks.filter(h => h.class_id === c.id).length;
+      const rv = d.reviews.filter(r => r.class_id === c.id).length;
+      const dl = daysOf(c);
+      const body = '<div class="row"><div class="grow"><b>' + esc(c.name) + '</b>' +
+        (c.schedule ? ' <span class="badge acc">' + esc(c.schedule) + '</span>' : '') +
+        (dl.length ? ' <span class="badge">' + esc(dl.join('·')) + ' 요일</span>' : '') +
+        '<div class="muted small">학생 ' + n + '명' + (hw ? ' · 숙제/일정 ' + hw + '건' : '') + (rv ? ' · 복습 ' + rv + '건' : '') + '</div></div>';
+      if (TS.delClassId === c.id) {
+        return '<div class="card tight" style="margin-bottom:8px;background:#FFF7F7;border-color:#FFD6D6">' + body +
+          '</div>' +
+          '<div class="small" style="color:var(--danger);font-weight:700">‘' + esc(c.name) + '’ 반을 정말 삭제할까요?' + (hw || rv ? ' 이 반의 숙제·일정 ' + hw + '건, 복습 ' + rv + '건도 함께 사라져요.' : '') + '</div>' +
+          '<div class="row"><button class="btn sm danger grow" data-del-class-yes="' + esc(c.id) + '">삭제</button><button class="btn sm line grow" data-del-class-no>취소</button></div>';
+      }
+      return '<div class="card tight" style="margin-bottom:8px"><div class="row">' + body +
+        '<button class="del" data-del-class="' + esc(c.id) + '">반 삭제</button></div></div>';
+    }).join('') : '<div class="muted small">등록된 반이 없어요.</div>';
+  }
+  async function addClass() {
+    const m = $('class-msg');
+    const name = $('new-class-name').value.trim();
+    const schedule = $('new-class-schedule').value.trim();
+    const days = TS.newDays.slice();
+    if (!name) { m.textContent = '반 이름을 입력해 주세요.'; m.className = 'msg bad'; return; }
+    if (!days.length) { m.textContent = '수업 요일을 하나 이상 골라 주세요.'; m.className = 'msg bad'; return; }
+    const cls = sortedClasses(TS.data || {});
+    if ((TS.data.classes || []).some(c => String(c.name || '').trim() === name)) {
+      m.textContent = '‘' + name + '’ 반이 이미 있어요. 다른 이름을 써 주세요.'; m.className = 'msg bad'; return;
+    }
+    const row = {
+      id: SR.uid('c_'),
+      name: name,
+      schedule: schedule || (days.join('·') + ' 수업'),
+      days: days,
+      memo: '',
+      sort: cls.reduce((a, c) => Math.max(a, Number(c.sort) || 0), 0) + 1,
+      active: true
+    };
+    try {
+      await SR.insert('sr_classes', row);
+      $('new-class-name').value = ''; $('new-class-schedule').value = '';
+      TS.newDays = []; renderDayChips();
+      TS.classId = row.id; TS.delClassId = '';
+      m.textContent = '‘' + row.name + '’ 반을 추가했어요. (' + row.schedule + ' · ' + days.join('·') + ')'; m.className = 'msg';
+      await load();
+    } catch (e) { m.textContent = '반을 추가하지 못했어요: ' + (e.message || e); m.className = 'msg bad'; }
+  }
+  function askDelClass(id) {
+    const m = $('class-msg');
+    const d = TS.data, c = (d.classes || []).find(c => c.id === id); if (!c) return;
+    const n = d.students.filter(s => s.class_id === id).length;
+    if (n) {
+      TS.delClassId = ''; renderClassManage();
+      m.textContent = '‘' + c.name + '’ 반에는 학생 ' + n + '명이 있어요. 학생을 먼저 다른 반으로 추가하거나 명단에서 삭제한 뒤 다시 시도해 주세요.'; m.className = 'msg bad';
+      return;
+    }
+    TS.delClassId = id; renderClassManage();
+  }
+  async function delClass(id) {
+    const m = $('class-msg');
+    const c = (TS.data.classes || []).find(c => c.id === id); if (!c) return;
+    try {
+      await SR.remove('sr_classes', id);
+      try { await SR.removeBy('sr_messages', 'class_id=eq.' + SR.eq(id)); } catch (e2) { /* 공지 정리 실패는 무시 */ }
+      TS.delClassId = '';
+      m.textContent = '‘' + c.name + '’ 반을 삭제했어요.'; m.className = 'msg';
+      await load();
+    } catch (e) { m.textContent = '반을 삭제하지 못했어요: ' + (e.message || e); m.className = 'msg bad'; }
   }
 
   /* ================= 학생·반 ================= */
@@ -482,6 +593,11 @@
     $('main').scrollTop = 0;
   });
 
+  $('new-class-days').addEventListener('click', e => {
+    const b = e.target.closest('[data-day]'); if (!b) return;
+    toggleDay(b.dataset.day);
+  });
+  $('add-class-btn').addEventListener('click', addClass);
   $('add-stu-btn').addEventListener('click', addStudent);
   $('hw-add').addEventListener('click', addHw);
   $('rv-add').addEventListener('click', addReview);
@@ -489,6 +605,9 @@
   $('nt-add').addEventListener('click', addNotice);
 
   $('main').addEventListener('click', e => {
+    const dc = e.target.closest('[data-del-class]'); if (dc) { askDelClass(dc.dataset.delClass); return; }
+    const dy = e.target.closest('[data-del-class-yes]'); if (dy) { delClass(dy.dataset.delClassYes); return; }
+    const dn = e.target.closest('[data-del-class-no]'); if (dn) { TS.delClassId = ''; renderClassManage(); return; }
     const rp = e.target.closest('[data-reset-pin]'); if (rp) { resetPin(rp.dataset.resetPin); return; }
     const a = e.target.closest('[data-del-stu]'); if (a) { delStudent(a.dataset.delStu); return; }
     const b = e.target.closest('[data-del-hw]'); if (b) { delHw(b.dataset.delHw); return; }
@@ -506,6 +625,7 @@
   /* ================= 시작 ================= */
   async function boot() {
     $('rv-quiz-rows').innerHTML = rvRowHtml();
+    renderDayChips();
     const saved = SR.store.get('sr_teacher', null);
     if (saved && saved.ok) { $('gate').hidden = true; $('app').hidden = false; try { await load(true); } catch (e) { } }
     SR.watch(async () => { if (!$('app').hidden) await load(); }, 5000);
