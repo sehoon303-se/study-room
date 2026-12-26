@@ -88,8 +88,9 @@ window.SR = (function () {
   }
   const list = (table, order) => rest(table + '?select=*&order=' + encodeURIComponent(order || 'created_at.asc') + '&limit=1000');
   const insert = (table, row) => rest(table + '?select=*', { method: 'POST', body: row, headers: { Prefer: 'return=representation' } }).then(r => r && r[0]);
-  /* 같은 (name, class_id) 등 unique 가 겹치면 조용히 무시하고 null 을 돌려줍니다. */
-  const insertIgnore = (table, row) => rest(table + '?select=*', { method: 'POST', body: row, headers: { Prefer: 'resolution=ignore-duplicates,return=representation' } }).then(r => r && r[0] || null);
+  /* 같은 (name, class_id) 등 unique 가 겹치면 조용히 무시하고 null 을 돌려줍니다.
+     onConflict 예: 'name,class_id' (unique 제약 컬럼을 콤마로) */
+  const insertIgnore = (table, row, onConflict) => rest(table + '?select=*' + (onConflict ? '&on_conflict=' + eq(onConflict) : ''), { method: 'POST', body: row, headers: { Prefer: 'resolution=ignore-duplicates,return=representation' } }).then(r => r && r[0] || null);
   const update = (table, id, patch) => rest(table + '?id=eq.' + eq(id) + '&select=*', { method: 'PATCH', body: patch, headers: { Prefer: 'return=representation' } }).then(r => r && r[0]);
   const remove = (table, id) => rest(table + '?id=eq.' + eq(id), { method: 'DELETE' });
   const removeBy = (table, query) => rest(table + '?' + query, { method: 'DELETE' });

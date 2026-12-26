@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#FFFFFF">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%233182F6'/%3E%3Ctext x='32' y='45' font-size='34' text-anchor='middle' fill='%23fff' font-family='Arial' font-weight='bold'%3E%CF%80%3C/text%3E%3C/svg%3E">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-<link rel="stylesheet" href="style.css?v=20261226">
+<link rel="stylesheet" href="style.css?v=20261226b">
 <title>수학공부방 클래스 · 학생</title>
 </head>
 <body>
@@ -141,7 +141,7 @@
   </section>
 </div>
 
-<script src="common.js?v=20261226"></script>
+<script src="common.js?v=20261226b"></script>
 <script>
 (function () {
   const $ = id => document.getElementById(id);
@@ -207,7 +207,7 @@
     if (!name) return;
     gateMsg('가입 중…');
     try {
-      await SR.insertIgnore('sr_students', { name: name, class_id: classId });
+      await SR.insertIgnore('sr_students', { name: name, class_id: classId }, 'name,class_id');
     } catch (e) { gateMsg('가입에 실패했어요: ' + (e.message || e), true); return; }
     gateMsg('');
     startSession(name, classId);
@@ -354,7 +354,7 @@
     const ex = S.data.hwChecks.find(c => c.hw_id === hwId && c.student_name === S.name);
     try {
       if (ex) await SR.remove('sr_hw_checks', ex.id);
-      else await SR.insertIgnore('sr_hw_checks', { hw_id: hwId, student_name: S.name });
+      else await SR.insertIgnore('sr_hw_checks', { hw_id: hwId, student_name: S.name }, 'hw_id,student_name');
       await refresh();
     } catch (e) { alert('저장하지 못했어요: ' + (e.message || e)); }
   }
@@ -362,7 +362,7 @@
     const ex = S.data.revChecks.find(c => c.review_id === reviewId && c.student_name === S.name);
     try {
       if (ex) await SR.remove('sr_rev_checks', ex.id);
-      else await SR.insertIgnore('sr_rev_checks', { review_id: reviewId, student_name: S.name });
+      else await SR.insertIgnore('sr_rev_checks', { review_id: reviewId, student_name: S.name }, 'review_id,student_name');
       await refresh();
     } catch (e) { alert('저장하지 못했어요: ' + (e.message || e)); }
   }
@@ -383,8 +383,8 @@
     const m = Math.floor(T.remain / 60), s = T.remain % 60;
     $('t-clock').textContent = SR.pad2(m) + ':' + SR.pad2(s);
     $('t-clock').className = 'clock' + (T.running ? ' run' : '');
-    $('t-start').textContent = T.running ? '일시정지' : (T.remain < T.total ? '계속하기' : '시작');
-    $('t-label').textContent = T.running ? T.label + ' 진행 중' : (T.remain < T.total ? T.label + ' 일시정지' : '집중 학습 타이머');
+    $('t-start').textContent = T.running ? '일시정지' : (T.remain <= 0 ? '다시 시작' : (T.remain < T.total ? '계속하기' : '시작'));
+    $('t-label').textContent = T.running ? T.label + ' 진행 중' : (T.remain <= 0 ? '집중 완료!' : (T.remain < T.total ? T.label + ' 일시정지' : '집중 학습 타이머'));
     document.querySelectorAll('.preset').forEach(b => {
       b.classList.toggle('on', !T.running && T.remain === T.total && Number(b.dataset.min) * 60 === T.total);
     });

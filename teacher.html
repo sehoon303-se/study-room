@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#FFFFFF">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23191F28'/%3E%3Ctext x='32' y='45' font-size='34' text-anchor='middle' fill='%23fff' font-family='Arial' font-weight='bold'%3E%CF%80%3C/text%3E%3C/svg%3E">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-<link rel="stylesheet" href="style.css?v=20261226">
+<link rel="stylesheet" href="style.css?v=20261226b">
 <title>수학공부방 클래스 · 선생님</title>
 </head>
 <body>
@@ -164,7 +164,7 @@
   </section>
 </div>
 
-<script src="common.js?v=20261226"></script>
+<script src="common.js?v=20261226b"></script>
 <script>
 (function () {
   const $ = id => document.getElementById(id);
@@ -267,7 +267,7 @@
     const m = $('stu-msg');
     if (!name) { m.textContent = '학생 이름을 입력해 주세요.'; m.className = 'msg bad'; return; }
     try {
-      const row = await SR.insertIgnore('sr_students', { name: name, class_id: cid });
+      const row = await SR.insertIgnore('sr_students', { name: name, class_id: cid }, 'name,class_id');
       if (!row) { m.textContent = '‘' + name + '’ 학생은 이미 그 반에 있어요.'; m.className = 'msg bad'; return; }
       $('new-stu-name').value = '';
       m.textContent = '‘' + name + '’ 학생을 ' + cname(TS.data, cid) + ' 반에 추가했어요.';
