@@ -74,7 +74,7 @@
           <p class="muted small">추가한 반은 반 칩, 학생 추가·숙제·복습·공지의 반 선택, 학생 앱 신규 가입 반 선택, 플랫폼 허브에 바로 나타나요.</p>
         </div>
         <div class="sec-t">반 관리 <span id="class-count"></span></div>
-        <div class="card" id="class-list"></div>
+        <div id="class-list"></div>
         <div class="card">
           <h3>학생 추가</h3>
           <label class="fld">이름
@@ -289,13 +289,12 @@
       const hw = d.homeworks.filter(h => h.class_id === c.id).length;
       const rv = d.reviews.filter(r => r.class_id === c.id).length;
       const dl = daysOf(c);
-      const body = '<div class="row"><div class="grow"><b>' + esc(c.name) + '</b>' +
+      const body = '<div class="grow"><b>' + esc(c.name) + '</b>' +
         (c.schedule ? ' <span class="badge acc">' + esc(c.schedule) + '</span>' : '') +
         (dl.length ? ' <span class="badge">' + esc(dl.join('·')) + ' 요일</span>' : '') +
         '<div class="muted small">학생 ' + n + '명' + (hw ? ' · 숙제/일정 ' + hw + '건' : '') + (rv ? ' · 복습 ' + rv + '건' : '') + '</div></div>';
       if (TS.delClassId === c.id) {
-        return '<div class="card tight" style="margin-bottom:8px;background:#FFF7F7;border-color:#FFD6D6">' + body +
-          '</div>' +
+        return '<div class="card tight" style="margin-bottom:8px;background:#FFF7F7;border-color:#FFD6D6"><div class="row">' + body + '</div></div>' +
           '<div class="small" style="color:var(--danger);font-weight:700">‘' + esc(c.name) + '’ 반을 정말 삭제할까요?' + (hw || rv ? ' 이 반의 숙제·일정 ' + hw + '건, 복습 ' + rv + '건도 함께 사라져요.' : '') + '</div>' +
           '<div class="row"><button class="btn sm danger grow" data-del-class-yes="' + esc(c.id) + '">삭제</button><button class="btn sm line grow" data-del-class-no>취소</button></div>';
       }
