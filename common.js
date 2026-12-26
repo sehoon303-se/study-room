@@ -86,7 +86,7 @@ window.SR = (function () {
     st.lastOk = Date.now();
     return txt ? JSON.parse(txt) : null;
   }
-  const list = (table, order) => rest(table + '?select=*&order=' + (order || 'created_at.asc'));
+  const list = (table, order) => rest(table + '?select=*&order=' + encodeURIComponent(order || 'created_at.asc') + '&limit=1000');
   const insert = (table, row) => rest(table + '?select=*', { method: 'POST', body: row, headers: { Prefer: 'return=representation' } }).then(r => r && r[0]);
   /* 같은 (name, class_id) 등 unique 가 겹치면 조용히 무시하고 null 을 돌려줍니다. */
   const insertIgnore = (table, row) => rest(table + '?select=*', { method: 'POST', body: row, headers: { Prefer: 'resolution=ignore-duplicates,return=representation' } }).then(r => r && r[0] || null);
@@ -96,15 +96,16 @@ window.SR = (function () {
 
   /* ---------- 전체 데이터 일괄 조회 ---------- */
   async function loadAll() {
+    /* 정렬은 id 를 두 번째 기준으로 넣어 매번 같은 순서가 오게 합니다(변경 감지용). */
     const res = await Promise.all([
-      list('sr_classes', 'sort.asc'),
-      list('sr_students', 'created_at.asc'),
-      list('sr_homeworks', 'created_at.desc'),
-      list('sr_hw_checks', 'created_at.asc'),
-      list('sr_reviews', 'created_at.desc'),
-      list('sr_rev_checks', 'created_at.asc'),
-      list('sr_study_logs', 'ended_at.desc'),
-      list('sr_messages', 'created_at.desc')
+      list('sr_classes', 'sort.asc,id.asc'),
+      list('sr_students', 'created_at.asc,id.asc'),
+      list('sr_homeworks', 'created_at.desc,id.desc'),
+      list('sr_hw_checks', 'created_at.asc,id.asc'),
+      list('sr_reviews', 'created_at.desc,id.desc'),
+      list('sr_rev_checks', 'created_at.asc,id.asc'),
+      list('sr_study_logs', 'ended_at.desc,id.desc'),
+      list('sr_messages', 'created_at.desc,id.desc')
     ]);
     return { classes: res[0] || [], students: res[1] || [], homeworks: res[2] || [], hwChecks: res[3] || [], reviews: res[4] || [], revChecks: res[5] || [], logs: res[6] || [], messages: res[7] || [] };
   }
