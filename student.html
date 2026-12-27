@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-title" content="수학공부방">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-<link rel="stylesheet" href="style.css?v=20261227b">
+<link rel="stylesheet" href="style.css?v=20261227c">
 <title>작심4일 수학공부방 · 학생</title>
 </head>
 <body>
@@ -172,7 +172,7 @@
   </section>
 </div>
 
-<script src="common.js?v=20261227b"></script>
+<script src="common.js?v=20261227c"></script>
 <script>
 (function () {
   const $ = id => document.getElementById(id);
@@ -373,14 +373,17 @@
 
   /* ================= 데이터·렌더 ================= */
   function todayKor() { return SR.WEEK[new Date().getDay()]; }
-  /* 반 일정 문구 + 오늘 수업 시각 — day_times[오늘요일] 우선, 비어 있는 옛 반만 time 으로 대체 */
+  /* 반 일정 문구 + 오늘 수업 시각·과정 — day_times[오늘요일] 우선, 비어 있는 옛 반만 time 으로 대체.
+     오늘 요일에 수업 과정(day_subjects)이 있으면 '오늘(월) 18:30 · 중3 과정' 처럼 함께 보여 준다 */
   function schedText(c) {
     if (!c) return '';
     const base = c.schedule || '';
     const dk = todayKor();
     if (!SR.hasClassOn(c, dk)) return base;
     const t = SR.classTimeFor(c, dk);
-    return (base ? base + ' · ' : '') + '오늘(' + dk + ') ' + (t ? t + ' ' : '') + '수업';
+    const subj = SR.classSubjectFor(c, dk);
+    const today = '오늘(' + dk + ')' + (t ? ' ' + t : '') + (subj ? ' · ' + subj : ' 수업');
+    return (base ? base + ' · ' : '') + today;
   }
   /* 오늘 수업 30분 전 알림 안내 (오늘 수업이 있고 그 요일 시각이 있을 때만) */
   function todayPushHint() {
@@ -389,9 +392,10 @@
     const dk = todayKor();
     if (!SR.hasClassOn(cur, dk)) return '';
     const t = SR.classTimeFor(cur, dk); if (!t) return '';
+    const subj = SR.classSubjectFor(cur, dk);
     const p = t.split(':');
     const mins = (Number(p[0]) * 60 + Number(p[1]) - 30 + 1440) % 1440;
-    return '오늘(' + dk + ') ' + t + ' 수업 · ' + SR.pad2(Math.floor(mins / 60)) + ':' + SR.pad2(mins % 60) + '에 알림이 와요.';
+    return '오늘(' + dk + ') ' + t + (subj ? ' · ' + subj : '') + ' 수업 · ' + SR.pad2(Math.floor(mins / 60)) + ':' + SR.pad2(mins % 60) + '에 알림이 와요.';
   }
   async function refresh(force) {
     const d = await SR.loadAll();

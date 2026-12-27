@@ -98,32 +98,72 @@ window.SR = (function () {
     const dl = daysOf(c);
     return dl.length ? dl.indexOf(day) >= 0 : String((c && c.schedule) || '').indexOf(day) >= 0;
   }
-  /* 요일 칩(days) + 요일별 시각(dayTimes)으로 schedule 문구를 만든다.
-     전부 같으면 '화·토 19:00' · 다르면 '화 19:00 · 토 14:00' · 시각이 없으면 '화·토 수업' */
-  function buildSchedule(days, dayTimes) {
-    days = (days || []).filter(Boolean);
-    const dt = dayTimes || {};
-    const timed = days.filter(d => hhmm(dt[d]));
-    if (!timed.length) return (days.join('·') + ' 수업').trim();
-    const uniq = new Set(timed.map(d => hhmm(dt[d])));
-    if (timed.length === days.length && uniq.size === 1) return days.join('·') + ' ' + hhmm(dt[timed[0]]);
-    return days.map(d => hhmm(dt[d]) ? d + ' ' + hhmm(dt[d]) : d).join(' · ');
+  /* 요일별 수업 과정(day_subjects) ---------- */
+  /* sr_classes.day_subjects → {요일: '수업 과정'} (빈 값·잘못된 값은 뺀다) */
+  function daySubjectsOf(c) {
+    let ds = c && c.day_subjects;
+    if (typeof ds === 'string') { try { ds = JSON.parse(ds); } catch (e) { ds = {}; } }
+    const out = {};
+    if (ds && typeof ds === 'object' && !Array.isArray(ds)) {
+      Object.keys(ds).forEach(k => { const s = String(ds[k] == null ? '' : ds[k]).trim(); if (s) out[k] = s; });
+    }
+    return out;
   }
-  /* 반 목록 알림 배지용 — '화·토 19:00' / '화 19:00 · 토 14:00', 시각이 없으면 '' */
+  /* 그 요일(day)의 수업 과정 이름. 없으면 '' */
+  function classSubjectFor(c, day) {
+    if (!c) return '';
+    const dss = daySubjectsOf(c);
+    return Object.prototype.hasOwnProperty.call(dss, day) ? dss[day] : '';
+  }
+  /* 요일 목록 + 시각·과정 표를 (시각, 과정)이 같은 요일끼리 묶어 문구로 만든다.
+     예: '월·수 18:30 (중3 과정) · 금 18:30 (고등 선행)' — 과정이 없으면 시각만('화·토 19:00') */
+  function groupDayParts(days, timeOf, subjOf) {
+    const groups = [], map = {};
+    days.forEach(d => {
+      const t = timeOf(d) || '', s = subjOf(d) || '';
+      const key = t + '\u0000' + s;
+      if (!map[key]) { map[key] = { t: t, s: s, days: [] }; groups.push(map[key]); }
+      map[key].days.push(d);
+    });
+    return groups;
+  }
+  /* 요일 칩(days) + 요일별 시각(dayTimes) + 요일별 과정(daySubjects)으로 schedule 문구를 만든다.
+     전부 같으면 '화·토 19:00' · 다르면 '화 19:00 · 토 14:00' · 과정이 있으면 '월·수 18:30 (중3 과정) · 금 18:30 (고등 선행)'
+     · 시각·과정이 모두 없으면 '화·토 수업' */
+  function buildSchedule(days, dayTimes, daySubjects) {
+    days = (days || []).filter(Boolean);
+    const dt = dayTimes || {}, ds = daySubjects || {};
+    const timeOf = d => hhmm(dt[d]);
+    const subjOf = d => String(ds[d] == null ? '' : ds[d]).trim();
+    const timed = days.filter(d => timeOf(d));
+    const hasSubj = days.some(d => subjOf(d));
+    if (!timed.length && !hasSubj) return (days.join('·') + ' 수업').trim();
+    return groupDayParts(days, timeOf, subjOf)
+      .map(g => g.days.join('·') + (g.t ? ' ' + g.t : '') + (g.s ? ' (' + g.s + ')' : ''))
+      .join(' · ');
+  }
+  /* 반 목록 알림 배지용 — '화·토 19:00' / '화 19:00 · 토 14:00' / '월·수 18:30 (중3 과정) · 금 18:30 (고등 선행)', 시각이 없으면 '' */
   function reminderLabel(c) {
     if (!c) return '';
     const dl = daysOf(c);
     const dts = dayTimesOf(c);
+    const dss = daySubjectsOf(c);
+    const hasSubj = dl.some(d => dss[d]);
     if (Object.keys(dts).length) {
       const timed = dl.filter(d => dts[d]);
       if (!timed.length) return '';
-      const uniq = new Set(timed.map(d => dts[d]));
-      if (timed.length === dl.length && uniq.size === 1) return dl.join('·') + ' ' + dts[timed[0]];
-      return dl.map(d => dts[d] ? d + ' ' + dts[d] : d).join(' · ');
+      if (!hasSubj) {
+        const uniq = new Set(timed.map(d => dts[d]));
+        if (timed.length === dl.length && uniq.size === 1) return dl.join('·') + ' ' + dts[timed[0]];
+        return dl.map(d => dts[d] ? d + ' ' + dts[d] : d).join(' · ');
+      }
+      return groupDayParts(timed, d => dts[d], d => dss[d])
+        .map(g => g.days.join('·') + ' ' + g.t + (g.s ? ' (' + g.s + ')' : '')).join(' · ');
     }
     const t = hhmm(c.time);
     if (!t) return '';
-    return dl.length ? dl.join('·') + ' ' + t : t;
+    if (!hasSubj) return dl.length ? dl.join('·') + ' ' + t : t;
+    return dl.map(d => d + ' ' + t + (dss[d] ? ' (' + dss[d] + ')' : '')).join(' · ');
   }
 
   /* ---------- 키 선택 (publishable 우선, 실패 시 legacy anon) ---------- */
@@ -338,6 +378,7 @@ window.SR = (function () {
     hashPin, hexOf,
     REVIEW_BUCKET, MAX_FILE_BYTES, fileKind, fileOk, fmtSize, uploadFile, removeFile, publicUrl, filesOf, fileCardHtml,
     esc, uid, nowISO, pad2, eq, fmtTime, fmtMin, todayKey, dayKey, lastError: () => st.lastErr,
-    daysOf, hhmm, dayTimesOf, classTimeFor, hasClassOn, buildSchedule, reminderLabel
+    daysOf, hhmm, dayTimesOf, classTimeFor, hasClassOn, buildSchedule, reminderLabel,
+    daySubjectsOf, classSubjectFor
   };
 })();

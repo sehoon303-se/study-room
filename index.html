@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#FFFFFF">
 <link rel="icon" type="image/png" href="assets/logo.png">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-<link rel="stylesheet" href="style.css?v=20261227b">
+<link rel="stylesheet" href="style.css?v=20261227c">
 <title>작심4일 수학공부방 · 플랫폼</title>
 </head>
 <body>
@@ -60,7 +60,7 @@
   </main>
 </div>
 
-<script src="common.js?v=20261227b"></script>
+<script src="common.js?v=20261227c"></script>
 <script>
 (function () {
   const $ = id => document.getElementById(id);
@@ -103,8 +103,10 @@
         const evs = hwOf(c.id).filter(h => h.kind === 'event');
         const ntc = noticesOf(c.id)[0];
         const tt = SR.classTimeFor(c, t.short);
+        const sj = SR.classSubjectFor(c, t.short);
+        const todayBadge = sj ? '오늘 ' + (tt ? tt + ' · ' : '') + sj : (tt ? '오늘 ' + tt + ' 수업' : '오늘 수업');
         return '<div class="card" style="margin-bottom:10px">' +
-          '<div class="row"><h3 class="grow">' + esc(c.name) + '</h3><span class="badge acc">' + esc(tt ? '오늘 ' + tt + ' 수업' : '오늘 수업') + '</span></div>' +
+          '<div class="row"><h3 class="grow">' + esc(c.name) + '</h3><span class="badge acc">' + esc(todayBadge) + '</span></div>' +
           '<div class="muted small">🕒 ' + esc(c.schedule) + ' · 학생 ' + namesOf(c.id).length + '명 · ' + esc(namesOf(c.id).join(', ')) + '</div>' +
           (hws.length ? '<div><span class="badge ok">숙제</span> <b>' + esc(hws[0].title) + '</b> <span class="due">' + esc(hws[0].due) + '</span></div>' : '<div class="muted small">등록된 숙제가 없어요.</div>') +
           (evs.length ? '<div><span class="badge warn">일정</span> ' + esc(evs[0].title) + ' <span class="muted small">' + esc(evs[0].detail) + '</span></div>' : '') +
