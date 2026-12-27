@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#FFFFFF">
 <link rel="icon" type="image/png" href="assets/logo.png">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-<link rel="stylesheet" href="style.css?v=20261227c">
+<link rel="stylesheet" href="style.css?v=20261227d">
 <title>작심4일 수학공부방 · 선생님</title>
 </head>
 <body>
@@ -57,6 +57,7 @@
       <div id="panel-students" class="panel">
         <div class="sec-t">반 학생 <span id="stu-count"></span></div>
         <div class="card" id="stu-list"></div>
+        <p class="muted small">폰 알림은 ① 홈 화면에 앱 설치 ② 이름·4자리 PIN 등록 ③ 설치된 앱에서 ‘폰 알림 켜기’를 모두 마친 학생에게만 가요. PIN을 초기화하면 그 학생은 새 PIN을 만들기 전까지 알림 대상에서 빠져요.</p>
         <div class="card" id="class-add">
           <h3>반 추가</h3>
           <label class="fld">반 이름
@@ -191,7 +192,7 @@
   </section>
 </div>
 
-<script src="common.js?v=20261227c"></script>
+<script src="common.js?v=20261227d"></script>
 <script>
 (function () {
   const $ = id => document.getElementById(id);
@@ -243,6 +244,11 @@
   /* ================= 데이터 ================= */
   async function load(force) {
     const d = await SR.loadAll();
+    /* 폰 알림 구독 현황(sr_push_subs) — 학생별 ‘알림 켜짐/꺼짐’ 표시용. 실패해도 나머지 화면은 그대로 보여 준다 */
+    try {
+      const subs = await SR.list('sr_push_subs', 'student_name.asc,created_at.asc');
+      d.pushSubs = (subs || []).map(s => ({ student_name: s.student_name, class_id: s.class_id, endpoint: s.endpoint, created_at: s.created_at }));
+    } catch (e) { d.pushSubs = (TS.data && TS.data.pushSubs) || []; }
     const sig = JSON.stringify(d);
     if (!force && sig === TS.sig) { SR.conn($('conn')); return; }
     TS.sig = sig; TS.data = d;
@@ -535,13 +541,24 @@
   function renderStudents() {
     const d = TS.data, cid = TS.classId;
     const stu = d.students.filter(s => s.class_id === cid).sort((a, b) => a.name.localeCompare(b.name, 'ko'));
-    $('stu-count').textContent = (cname(d, cid) || '') + ' · ' + stu.length + '명';
     /* PIN 설정 여부는 이름 기준 — 같은 이름의 반 행 중 하나라도 pin_hash 가 있으면 설정됨 */
     const pinByName = {};
     d.students.forEach(s => { if (s.pin_hash) pinByName[s.name] = true; });
+    /* 폰 알림 구독 여부 — sr_push_subs 에 그 이름의 구독 행이 있으면 켜짐(기기 수 포함) */
+    const pushCnt = {};
+    (d.pushSubs || []).forEach(s => { pushCnt[s.student_name] = (pushCnt[s.student_name] || 0) + 1; });
+    const classNames = stu.map(s => s.name);
+    const pinN = classNames.filter(n => pinByName[n]).length;
+    const pushN = classNames.filter(n => pinByName[n] && pushCnt[n]).length;
+    $('stu-count').textContent = (cname(d, cid) || '') + ' · ' + stu.length + '명 · PIN 등록 ' + pinN + '명 · 알림 켜짐 ' + pushN + '명';
+    const pushBadge = n => {
+      if (!pushCnt[n]) return '<span class="badge" title="설치된 앱에서 폰 알림을 켜지 않았어요">🔔 알림 꺼짐</span>';
+      if (!pinByName[n]) return '<span class="badge warn" title="폰 알림 구독은 있지만 PIN 미등록이라 알림이 가지 않아요">🔔 구독 있음 · PIN 미등록</span>';
+      return '<span class="badge ok" title="폰 알림 구독 ' + pushCnt[n] + '대">🔔 알림 켜짐' + (pushCnt[n] > 1 ? ' ' + pushCnt[n] + '대' : '') + '</span>';
+    };
     const pinTools = n => pinByName[n]
-      ? '<span class="pin-tools"><span class="badge ok">PIN 설정됨</span><button class="mini" data-reset-pin="' + esc(n) + '">PIN 초기화</button></span>'
-      : '<span class="pin-tools"><span class="badge">미설정</span></span>';
+      ? '<span class="pin-tools"><span class="badge ok">PIN 설정됨</span>' + pushBadge(n) + '<button class="mini" data-reset-pin="' + esc(n) + '">PIN 초기화</button></span>'
+      : '<span class="pin-tools"><span class="badge">PIN 미설정</span>' + pushBadge(n) + '</span>';
     const clsOpts = sortedClasses(d).map(c => '<option value="' + esc(c.id) + '">' + esc(c.name) + '</option>').join('');
     $('stu-list').innerHTML = stu.length ? stu.map(s => {
       const editing = TS.editStu && TS.editStu.id === s.id;
@@ -575,7 +592,7 @@
     try {
       /* 같은 이름의 모든 반 행 pin_hash 를 null 로 — 다음 접속 때 학생이 새 PIN 을 만든다 */
       await SR.updateBy('sr_students', 'name=eq.' + SR.eq(name), { pin_hash: null });
-      m.textContent = '‘' + name + '’ 학생의 PIN을 초기화했어요. 다음 접속 때 새 PIN을 만들 수 있어요.';
+      m.textContent = '‘' + name + '’ 학생의 PIN을 초기화했어요. 다음 접속 때 새 PIN을 만들 수 있고, 새 PIN을 만들기 전까지는 폰 알림이 가지 않아요.';
       m.className = 'msg';
       await load();
     } catch (e) { m.textContent = 'PIN을 초기화하지 못했어요: ' + (e.message || e); m.className = 'msg bad'; }

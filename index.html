@@ -5,8 +5,14 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#FFFFFF">
 <link rel="icon" type="image/png" href="assets/logo.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="assets/icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="수학공부방">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-<link rel="stylesheet" href="style.css?v=20261227c">
+<link rel="stylesheet" href="style.css?v=20261227d">
 <title>작심4일 수학공부방 · 플랫폼</title>
 </head>
 <body>
@@ -40,6 +46,15 @@
       <div class="arrow">›</div>
     </a>
 
+    <div class="card tight" id="install-card" style="margin-bottom:10px">
+      <div class="row">
+        <h3 class="grow">📲 폰에 학생 앱 설치</h3>
+        <button class="btn sm soft" id="install-btn" type="button" hidden>📲 앱 설치하기</button>
+      </div>
+      <div class="muted small" id="install-stat"></div>
+      <div class="msg" id="install-msg"></div>
+    </div>
+
     <div class="kpis">
       <div class="kpi"><span>오늘 수업</span><b id="k-today">–</b></div>
       <div class="kpi"><span>등록 학생</span><b id="k-students">–</b></div>
@@ -60,7 +75,7 @@
   </main>
 </div>
 
-<script src="common.js?v=20261227c"></script>
+<script src="common.js?v=20261227d"></script>
 <script>
 (function () {
   const $ = id => document.getElementById(id);
@@ -141,6 +156,45 @@
     SR.conn($('conn'));
     $('conn-badge').textContent = '실시간 연결됨';
   }
+
+  /* ================= PWA 설치 안내 (학생·학부모가 바로 홈 화면에 설치) ================= */
+  const INST = { evt: null };
+  function isIOS() { return /iphone|ipad|ipod/i.test(navigator.userAgent || '') || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); }
+  function isStandalone() { return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true; }
+  function renderInstall() {
+    const ib = $('install-btn'), st = $('install-stat');
+    if (!ib || !st) return;
+    if (isStandalone()) {
+      ib.hidden = true;
+      st.textContent = '이미 홈 화면에 설치한 앱에서 보고 있어요. 설치된 앱에서 학생 이름·4자리 PIN을 등록하고 폰 알림을 켤 수 있어요.';
+      return;
+    }
+    ib.hidden = !INST.evt;
+    st.textContent = (INST.evt
+      ? '아래 ‘📲 앱 설치하기’ 버튼을 누르면 홈 화면에 학생 앱이 설치돼요. '
+      : (isIOS() ? 'iPhone·iPad는 사파리 공유 버튼 → ‘홈 화면에 추가’로 학생 앱을 설치해요. '
+                 : '브라우저 메뉴(⋮) → ‘홈 화면에 추가’ 또는 ‘앱 설치’로 학생 앱을 설치해요. '))
+      + '설치한 앱을 열어 이름·4자리 PIN을 등록하고 폰 알림을 켜면 새 복습 자료·숙제·공지와 수업 30분 전 알림을 받아요.';
+  }
+  window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); INST.evt = e; renderInstall(); });
+  window.addEventListener('appinstalled', function () {
+    INST.evt = null;
+    $('install-msg').textContent = '앱을 설치했어요! 홈 화면에 생긴 ‘수학공부방’ 앱을 열어 주세요.';
+    renderInstall();
+  });
+  $('install-btn').addEventListener('click', async function () {
+    const ev = INST.evt; if (!ev) return;
+    try {
+      ev.prompt();
+      const choice = await ev.userChoice;
+      $('install-msg').textContent = choice && choice.outcome === 'accepted'
+        ? '앱 설치를 시작했어요. 홈 화면에 생긴 앱을 열어 주세요.'
+        : '설치를 취소했어요. 나중에 브라우저 메뉴에서도 설치할 수 있어요.';
+    } catch (e) { $('install-msg').textContent = '설치 창을 열지 못했어요. 브라우저 메뉴에서 ‘앱 설치’를 눌러 주세요.'; }
+    INST.evt = null;
+    renderInstall();
+  });
+  renderInstall();
 
   async function load() { render(await SR.loadAll()); }
 

@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-title" content="수학공부방">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-<link rel="stylesheet" href="style.css?v=20261227c">
+<link rel="stylesheet" href="style.css?v=20261227d">
 <title>작심4일 수학공부방 · 학생</title>
 </head>
 <body>
@@ -58,6 +58,14 @@
       <div class="msg" id="pin-msg"></div>
       <button id="pin-back" class="btn line block sm">이름 다시 입력</button>
     </div>
+    <div class="card tight" id="gate-install" hidden>
+      <div class="row">
+        <h3 class="grow">📲 폰에 앱 설치</h3>
+        <button class="btn sm soft" id="gate-install-btn" type="button" hidden>📲 앱 설치하기</button>
+      </div>
+      <div class="muted small" id="gate-install-stat"></div>
+      <div class="msg" id="gate-install-msg"></div>
+    </div>
     <p class="muted small">처음 입장할 때 나만의 4자리 PIN을 만들어요. PIN을 잊으면 선생님께 초기화를 요청하세요. 전화번호는 저장하지 않아요.</p>
   </section>
 
@@ -94,9 +102,10 @@
         <div class="card tight" id="push-card">
           <div class="row">
             <h3 class="grow">📲 폰 알림</h3>
+            <button class="btn sm soft" id="install-btn" type="button" hidden>📲 앱 설치하기</button>
             <button class="btn sm soft" id="push-btn" type="button">폰 알림 켜기</button>
           </div>
-          <div class="muted small" id="push-stat">새 복습 자료·숙제·공지가 올라오거나 수업 30분 전이면 이 폰으로 알려 드려요.</div>
+          <div class="muted small" id="push-stat">홈 화면에 앱을 설치하고, 이름·4자리 PIN으로 입장한 학생만 이 폰으로 알림을 받을 수 있어요.</div>
           <div class="msg" id="push-msg"></div>
         </div>
         <div class="sec-t">어제 수업 복습 <span id="rev-count"></span></div>
@@ -172,7 +181,7 @@
   </section>
 </div>
 
-<script src="common.js?v=20261227c"></script>
+<script src="common.js?v=20261227d"></script>
 <script>
 (function () {
   const $ = id => document.getElementById(id);
@@ -533,29 +542,90 @@
     } catch (e) { alert('저장하지 못했어요: ' + (e.message || e)); }
   }
 
-  /* ================= 폰 알림 (웹 푸시 · PWA) ================= */
-  const PUSH = { sub: null, busy: false, ready: false };
+  /* ================= 폰 알림 (웹 푸시 · PWA) =================
+     알림은 ① 홈 화면에 설치한 앱(standalone)에서 ② 이름·4자리 PIN 등록을 마친 학생만 켤 수 있다.
+     일반 브라우저 탭에서는 ‘폰 알림 켜기’ 대신 앱 설치 안내와 설치 버튼(beforeinstallprompt)만 보여 준다. */
+  const PUSH = { sub: null, busy: false, ready: false, installEvt: null };
+  const INSTALL_MSG = '홈 화면에 앱을 설치하고, 설치된 앱을 열어야 알림을 켤 수 있어요.';
   function pushSupported() { return ('serviceWorker' in navigator) && ('PushManager' in window) && ('Notification' in window); }
   function isIOS() { return /iphone|ipad|ipod/i.test(navigator.userAgent || '') || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); }
   function isStandalone() { return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true; }
   function pushMsg(t, bad) { const m = $('push-msg'); if (!m) return; m.textContent = t || ''; m.className = 'msg' + (bad ? ' bad' : ''); }
+  function installSay(t, bad) {
+    ['push-msg', 'gate-install-msg'].forEach(id => {
+      const m = $(id); if (!m) return; m.textContent = t || ''; m.className = 'msg' + (bad ? ' bad' : '');
+    });
+  }
+
+  /* Android/Chrome 등: 바로 설치 창을 띄울 수 있는 이벤트를 잡아 둔다 */
+  window.addEventListener('beforeinstallprompt', function (e) {
+    e.preventDefault();
+    PUSH.installEvt = e;
+    renderPush();
+  });
+  window.addEventListener('appinstalled', function () {
+    PUSH.installEvt = null;
+    installSay('앱을 설치했어요! 홈 화면에 생긴 ‘수학공부방’ 앱을 열어 주세요.', false);
+    renderPush();
+  });
+
+  function installHintText() {
+    if (isIOS()) return 'iPhone·iPad는 사파리 공유 버튼 → ‘홈 화면에 추가’로 설치해요.';
+    if (PUSH.installEvt) return '아래 ‘📲 앱 설치하기’ 버튼을 누르면 바로 설치돼요.';
+    return '브라우저 메뉴(⋮) → ‘홈 화면에 추가’ 또는 ‘앱 설치’로 설치해요.';
+  }
+
+  async function installApp() {
+    const ev = PUSH.installEvt;
+    if (!ev) return;
+    try {
+      ev.prompt();
+      const choice = await ev.userChoice;
+      installSay(choice && choice.outcome === 'accepted'
+        ? '앱 설치를 시작했어요. 홈 화면에 생긴 앱을 열어 주세요.'
+        : '설치를 취소했어요. 나중에 브라우저 메뉴에서도 설치할 수 있어요.', false);
+    } catch (e) {
+      installSay('설치 창을 열지 못했어요. 브라우저 메뉴에서 ‘앱 설치’를 눌러 주세요.', true);
+    }
+    PUSH.installEvt = null;
+    renderPush();
+  }
+
+  /* 입장 화면의 앱 설치 안내 — 설치된 앱이 아니고, 탭에서 돌아가는 중에만 보여 준다 */
+  function renderInstallUi() {
+    const gc = $('gate-install'), gb = $('gate-install-btn'), gs = $('gate-install-stat');
+    if (!gc || !gs) return;
+    gc.hidden = isStandalone();
+    if (gb) gb.hidden = !PUSH.installEvt;
+    if (!isStandalone()) gs.textContent = INSTALL_MSG + ' ' + installHintText();
+  }
 
   function renderPush() {
-    const b = $('push-btn'), st = $('push-stat');
+    renderInstallUi();
+    const b = $('push-btn'), ib = $('install-btn'), st = $('push-stat');
     if (!b || !st) return;
-    if (!pushSupported()) {
+    if (!isStandalone()) {
+      /* 일반 브라우저 탭: 알림을 켤 수 없다 → 설치 안내(+ 가능하면 설치 버튼)만 */
       b.hidden = true;
-      st.textContent = isIOS() ? 'iPhone은 사파리 공유 버튼 → ‘홈 화면에 추가’로 설치한 뒤, 그 앱에서 알림을 켤 수 있어요.' : '이 브라우저에서는 폰 알림을 쓸 수 없어요. 크롬이나 삼성 인터넷으로 열어 주세요.';
+      if (ib) ib.hidden = !PUSH.installEvt;
+      st.textContent = (PUSH.sub
+        ? '이 기기는 이미 알림이 등록돼 있어요. 끄거나 다시 켜려면 홈 화면에 설치한 앱에서 설정해 주세요. '
+        : INSTALL_MSG) + ' ' + installHintText();
       return;
     }
-    if (isIOS() && !isStandalone()) st.textContent = 'iPhone은 공유 버튼 → ‘홈 화면에 추가’로 설치한 뒤, 홈 화면의 앱을 열어 알림을 켜 주세요.';
+    if (ib) ib.hidden = true;
+    if (!pushSupported()) {
+      b.hidden = true;
+      st.textContent = isIOS() ? '이 iPhone·iPad의 지금 브라우저에서는 폰 알림을 쓸 수 없어요. 사파리 16.4 이상에서 홈 화면에 추가한 앱으로 열어 주세요.' : '이 브라우저에서는 폰 알림을 쓸 수 없어요. 크롬이나 삼성 인터넷으로 열어 주세요.';
+      return;
+    }
     if (PUSH.sub) {
       b.hidden = false; b.textContent = '폰 알림 끄기'; b.className = 'btn sm line';
       if (Notification.permission === 'granted') st.textContent = '폰 알림이 켜져 있어요. 새 복습 자료·숙제·공지와 수업 30분 전 알림이 이 폰으로 와요.';
     } else {
       b.hidden = false; b.textContent = '폰 알림 켜기'; b.className = 'btn sm soft';
       if (Notification.permission === 'denied') st.textContent = '알림이 차단돼 있어요. 브라우저의 이 사이트 정보 → 알림에서 ‘허용’으로 바꿔 주세요.';
-      else if (!(isIOS() && !isStandalone())) st.textContent = '새 복습 자료·숙제·공지가 올라오거나 수업 30분 전이면 이 폰으로 알려 드려요.';
+      else st.textContent = '새 복습 자료·숙제·공지가 올라오거나 수업 30분 전이면 이 폰으로 알려 드려요.';
     }
     /* 오늘 수업이 있으면 그 요일 시작 시각 기준 30분 전 알림 시각을 붙여 보여 준다 */
     const hint = todayPushHint();
@@ -563,6 +633,12 @@
   }
 
   async function initPush() {
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.addEventListener('message', function (e) {
+        const d = e.data || {};
+        if (d.type === 'sr-tab' && d.tab && S.name) showTab((d.tab === 'rev' || d.tab === 'hw' || d.tab === 'focus' || d.tab === 'talk') ? d.tab : 'hw');
+      });
+    }
     if (!('serviceWorker' in navigator)) { renderPush(); return; }
     try {
       const reg = await navigator.serviceWorker.register('sw.js');
@@ -573,7 +649,10 @@
   }
 
   async function savePushSub(sub) {
+    /* 설치된 앱(standalone)에서만 저장 — 일반 브라우저 탭에서는 구독을 남기지 않는다 */
+    if (!isStandalone()) throw new Error('홈 화면에 앱을 설치한 뒤, 그 앱에서만 알림을 켤 수 있어요.');
     const j = sub.toJSON();
+    j.sr_installed = true;   /* 설치된 앱에서 등록한 구독이라는 표시 */
     /* 같은 기기(엔드포인트)에 다른 이름으로 저장돼 있던 구독 행은 지워 — 이 기기는 지금 학생 알림만 받게 */
     await SR.removeBy('sr_push_subs', 'endpoint=eq.' + SR.eq(j.endpoint));
     await SR.insert('sr_push_subs', { student_name: S.name, class_id: S.classId, endpoint: j.endpoint, subscription: j });
@@ -581,6 +660,12 @@
 
   async function togglePush() {
     if (PUSH.busy) return;
+    if (!isStandalone()) {
+      /* 설치된 앱이 아니면 구독 등록·해제 모두 막는다 */
+      pushMsg(INSTALL_MSG + ' ' + installHintText(), true);
+      renderPush();
+      return;
+    }
     if (!pushSupported()) { renderPush(); return; }
     PUSH.busy = true; $('push-btn').disabled = true;
     try {
@@ -789,6 +874,8 @@
     } catch (e) { m.textContent = '보내지 못했어요: ' + (e.message || e); m.className = 'msg bad'; }
   }
   $('push-btn').addEventListener('click', togglePush);
+  $('install-btn').addEventListener('click', installApp);
+  $('gate-install-btn').addEventListener('click', installApp);
   $('talk-send').addEventListener('click', sendTalk);
 
   /* ================= 시작 ================= */

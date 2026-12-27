@@ -1,6 +1,7 @@
 {
   "name": "작심4일 수학공부방",
   "short_name": "수학공부방",
+  "id": "student.html",
   "description": "숙제·어제 복습 자료·집중 타이머·질문 — 작심4일 수학공부방 학생 앱",
   "lang": "ko",
   "start_url": "student.html",
